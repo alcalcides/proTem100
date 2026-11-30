@@ -52,7 +52,7 @@ TIM_HandleTypeDef htim7;
 #define AUDIO_RAM_MAX_LEN  AUDIO_100HZ_LEN
 #define PLAYLIST_INDEX 5
 
-static uint16_t audio_ram_buf[AUDIO_RAM_MAX_LEN];
+static uint16_t audioBuffer[AUDIO_RAM_MAX_LEN];
 static uint8_t isFilterEnabled = 0U;
 /* USER CODE END PV */
 
@@ -69,40 +69,39 @@ static void MX_TIM7_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void Audio_CopyToRam(const uint16_t *in_stereo, uint16_t *out_stereo,
-		uint16_t len_halfwords) {
-	for (uint16_t i = 0; i < len_halfwords; i++) {
-		out_stereo[i] = in_stereo[i];
+static void copyAudioToRam(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
+	for (uint16_t i = 0; i < length; i++) {
+		outStereo[i] = inStereo[i];
 	}
 }
 
-static void Audio_LowPassFilter_400Hz(const uint16_t *in_stereo, uint16_t *out_stereo, uint16_t len_halfwords) {
+static void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t lengthHalfwords) {
 	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
 	const float alpha = 0.0255106f;
-	float y_prev_l = 0.0f;
-	float y_prev_r = 0.0f;
+	float yL = 0.0f;
+	float yR = 0.0f;
 
-	for (uint16_t i = 0; i + 1 < len_halfwords; i += 2) {
-		float x_l = (float) ((int16_t) in_stereo[i]);
-		float x_r = (float) ((int16_t) in_stereo[i + 1]);
+	for (uint16_t i = 0; i + 1 < lengthHalfwords; i += 2) {
+		float xL = (float) (int16_t) inStereo[i];
+		float xR = (float) (int16_t) inStereo[i + 1];
 
-		y_prev_l = y_prev_l + alpha * (x_l - y_prev_l);
-		y_prev_r = y_prev_r + alpha * (x_r - y_prev_r);
+		yL = yL + alpha * (xL - yL);
+		yR = yR + alpha * (xR - yR);
 
-		out_stereo[i] = (uint16_t) ((int16_t) y_prev_l);
-		out_stereo[i + 1] = (uint16_t) ((int16_t) y_prev_r);
+		outStereo[i] = (uint16_t) (int16_t) yL;
+		outStereo[i + 1] = (uint16_t) (int16_t) yR;
 	}
 }
 
-static void Audio_ApplyOutputBuffer(uint8_t use_filter, uint16_t *active_flash_signal, uint16_t active_flash_len) {
-	if (use_filter != 0U) {
-		Audio_LowPassFilter_400Hz(active_flash_signal, audio_ram_buf, active_flash_len);
+static void playAudio(uint8_t isWithFilter, uint16_t *audioData, uint16_t length) {
+	if (isWithFilter) {
+		applyFilterLowPass400HzStereo(audioData, audioBuffer, length);
 	} else {
-		Audio_CopyToRam(active_flash_signal, audio_ram_buf, active_flash_len);
+		copyAudioToRam(audioData, audioBuffer, length);
 	}
 
 	HAL_I2S_DMAStop(&hi2s3);
-	HAL_I2S_Transmit_DMA(&hi2s3, audio_ram_buf, active_flash_len);
+	HAL_I2S_Transmit_DMA(&hi2s3, audioBuffer, length);
 }
 
 /* USER CODE END 0 */
@@ -148,15 +147,14 @@ int main(void) {
 		userErrorHandler(1);
 	}
 
-	const uint16_t *pDigitalAudioData = playList[playListIndex].data;
+	uint16_t *pDigitalAudioData = (uint16_t *) playList[playListIndex].data;
 	uint16_t audioSize = playList[playListIndex].length;
 
 	uint16_t codec_addr = CS43L22_DetectAndInit();
 	if (codec_addr != 0) {
 		HAL_GPIO_WritePin(LD5_GPIO_Port, LD5_Pin, GPIO_PIN_RESET);
-		HAL_I2S_Transmit_DMA(&hi2s3, pDigitalAudioData, audioSize);
 		isFilterEnabled = 0U;
-		Audio_ApplyOutputBuffer(isFilterEnabled, pDigitalAudioData, audioSize);
+		playAudio(isFilterEnabled, pDigitalAudioData, audioSize);
 	} else {
 		userErrorHandler(2);
 	}
@@ -178,7 +176,7 @@ int main(void) {
 				last_debounce_ms = HAL_GetTick();
 				isFilterEnabled = !isFilterEnabled;
 				HAL_GPIO_TogglePin(LD5_GPIO_Port, LD5_Pin);
-				Audio_ApplyOutputBuffer(isFilterEnabled, pDigitalAudioData, audioSize);
+				playAudio(isFilterEnabled, pDigitalAudioData, audioSize);
 		}
 
 		last_btn_state = current_btn_state;
