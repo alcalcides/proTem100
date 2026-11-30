@@ -51,7 +51,7 @@ TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
 #define AUDIO_RAM_MAX_LEN  AUDIO_100HZ_LEN
-#define PLAYLIST_INDEX 5
+#define PLAYLIST_INDEX 7
 
 static uint16_t audioBuffer[AUDIO_RAM_MAX_LEN];
 static uint8_t isFilterEnabled = 0U;

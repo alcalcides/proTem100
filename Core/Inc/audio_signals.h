@@ -13,12 +13,14 @@
 #include <stdint.h>
 
 /* Quantidade de half-words (uint16_t) em estéreo (L/R) para fs = 96 kHz */
-#define AUDIO_100HZ_LEN   1920U
-#define AUDIO_200HZ_LEN   960U
-#define AUDIO_400HZ_LEN   480U
-#define AUDIO_800HZ_LEN   240U
-#define AUDIO_1600HZ_LEN  120U
-#define AUDIO_6000HZ_LEN  32U
+#define AUDIO_100HZ_LEN   		1920U
+#define AUDIO_200HZ_LEN   		960U
+#define AUDIO_400HZ_LEN   		480U
+#define AUDIO_800HZ_LEN   		240U
+#define AUDIO_1600HZ_LEN  		120U
+#define AUDIO_6000HZ_LEN  		32U
+#define AUDIO_12000HZ_LEN       16U
+#define AUDIO_12000HZ_MONO_LEN  8U
 
 /* Vetores armazenados na Flash (const) */
 extern const uint16_t audio_tone_100hz_flash[AUDIO_100HZ_LEN];
@@ -27,6 +29,8 @@ extern const uint16_t audio_tone_400hz_flash[AUDIO_400HZ_LEN];
 extern const uint16_t audio_tone_800hz_flash[AUDIO_800HZ_LEN];
 extern const uint16_t audio_tone_1600hz_flash[AUDIO_1600HZ_LEN];
 extern const uint16_t audio_tone_6000hz_flash[AUDIO_6000HZ_LEN];
+extern const uint16_t audio_tone_12000hz_flash[AUDIO_12000HZ_LEN];
+extern const uint16_t audio_tone_12000hz_mono_flash[AUDIO_12000HZ_MONO_LEN];
 
 typedef struct {
 	const char *id;

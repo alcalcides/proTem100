@@ -339,13 +339,28 @@ const uint16_t audio_tone_6000hz_flash[AUDIO_6000HZ_LEN] = { 0x0000, 0x0000,
 		0xBEE0, 0xDCE0, 0xDCE0 };
 
 
+/* 12000 Hz @ 96 kHz -> 8 amostras/ciclo -> 16 half-words (L/R) */
+const uint16_t audio_tone_12000hz_flash[AUDIO_12000HZ_LEN] = {
+		0x0000, 0x0000, 0x5A82, 0x5A82, 0x7FFF, 0x7FFF, 0x5A82, 0x5A82,
+		0x0000, 0x0000, 0xA57E, 0xA57E, 0x8001, 0x8001, 0xA57E, 0xA57E
+};
+
+
+/* 12000 Hz @ 96 kHz -> 8 amostras/ciclo (Mono) */
+const uint16_t audio_tone_12000hz_mono_flash[AUDIO_12000HZ_MONO_LEN] = {
+		0x0000, 0x5A82, 0x7FFF, 0x5A82, 0x0000, 0xA57E, 0x8001, 0xA57E
+};
+
+
 const audioTrack_t playList[] = {
-	{	"100Hz",	audio_tone_100hz_flash,		AUDIO_100HZ_LEN,	1	},
-	{	"200Hz",	audio_tone_200hz_flash,		AUDIO_200HZ_LEN,	1	},
-	{	"400Hz",	audio_tone_400hz_flash,		AUDIO_400HZ_LEN,	1	},
-	{	"800Hz",	audio_tone_800hz_flash,		AUDIO_800HZ_LEN,	1	},
-	{	"1600Hz",	audio_tone_1600hz_flash,	AUDIO_1600HZ_LEN,	1	},
-	{	"6000Hz",	audio_tone_6000hz_flash,	AUDIO_6000HZ_LEN,	1	},
+	{	"100Hz",	audio_tone_100hz_flash,			AUDIO_100HZ_LEN,	1	},
+	{	"200Hz",	audio_tone_200hz_flash,			AUDIO_200HZ_LEN,	1	},
+	{	"400Hz",	audio_tone_400hz_flash,			AUDIO_400HZ_LEN,	1	},
+	{	"800Hz",	audio_tone_800hz_flash,			AUDIO_800HZ_LEN,	1	},
+	{	"1600Hz",	audio_tone_1600hz_flash,		AUDIO_1600HZ_LEN,	1	},
+	{	"6000Hz",	audio_tone_6000hz_flash,		AUDIO_6000HZ_LEN,	1	},
+	{	"6000Hz",	audio_tone_12000hz_flash,		AUDIO_6000HZ_LEN,	1	},
+	{	"6000Hz",	audio_tone_12000hz_mono_flash,	AUDIO_6000HZ_LEN,	0	},
 };
 
 const uint8_t PLAYLIST_COUNT = sizeof(playList) / sizeof(playList[0]);
