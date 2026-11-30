@@ -24,7 +24,7 @@
 #include "audio_signals.h"
 #include "CS43L22.h"
 #include "userErrorsHandler.h"
-#include "audioFiles.h"
+#include "audioFilters.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/

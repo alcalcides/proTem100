@@ -5,7 +5,7 @@
  *      Author: isabe
  */
 
-#include "audioFiles.h"
+#include "audioFilters.h"
 
 void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
 	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
