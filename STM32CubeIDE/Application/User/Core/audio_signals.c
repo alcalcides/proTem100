@@ -340,12 +340,12 @@ const uint16_t audio_tone_6000hz_flash[AUDIO_6000HZ_LEN] = { 0x0000, 0x0000,
 
 
 const audioTrack_t playList[] = {
-	{ "100Hz",  audio_tone_100hz_flash,  AUDIO_100HZ_LEN  },
-	{ "200Hz",  audio_tone_200hz_flash,  AUDIO_200HZ_LEN  },
-	{ "400Hz",  audio_tone_400hz_flash,  AUDIO_400HZ_LEN  },
-	{ "800Hz",  audio_tone_800hz_flash,  AUDIO_800HZ_LEN  },
-	{ "1600Hz", audio_tone_1600hz_flash, AUDIO_1600HZ_LEN },
-	{ "6000Hz", audio_tone_6000hz_flash, AUDIO_6000HZ_LEN },
+	{	"100Hz",	audio_tone_100hz_flash,		AUDIO_100HZ_LEN,	1	},
+	{	"200Hz",	audio_tone_200hz_flash,		AUDIO_200HZ_LEN,	1	},
+	{	"400Hz",	audio_tone_400hz_flash,		AUDIO_400HZ_LEN,	1	},
+	{	"800Hz",	audio_tone_800hz_flash,		AUDIO_800HZ_LEN,	1	},
+	{	"1600Hz",	audio_tone_1600hz_flash,	AUDIO_1600HZ_LEN,	1	},
+	{	"6000Hz",	audio_tone_6000hz_flash,	AUDIO_6000HZ_LEN,	1	},
 };
 
 const uint8_t PLAYLIST_COUNT = sizeof(playList) / sizeof(playList[0]);

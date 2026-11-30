@@ -70,15 +70,17 @@ static void MX_TIM7_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void copyAudioToRam(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
+static void copyAudioToRam(const uint16_t *in, uint16_t *out, uint16_t length) {
 	for (uint16_t i = 0; i < length; i++) {
-		outStereo[i] = inStereo[i];
+		out[i] = in[i];
 	}
 }
 
-static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length) {
-	if (isWithFilter) {
+static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
+	if (isWithFilter && isStereo) {
 		applyFilterLowPass400HzStereo(audioData, audioBuffer, length);
+	} else if (isWithFilter && !isStereo) {
+		applyFilterLowPass400HzMono(audioData, audioBuffer, length);
 	} else {
 		copyAudioToRam(audioData, audioBuffer, length);
 	}
@@ -132,12 +134,13 @@ int main(void) {
 
 	const uint16_t *pDigitalAudioData = playList[playListIndex].data;
 	uint16_t audioSize = playList[playListIndex].length;
+	uint8_t isStereo = playList[playListIndex].isStereo;
 
 	uint16_t codec_addr = CS43L22_DetectAndInit();
 	if (codec_addr != 0) {
 		HAL_GPIO_WritePin(LD5_GPIO_Port, LD5_Pin, GPIO_PIN_RESET);
 		isFilterEnabled = 0U;
-		playAudio(isFilterEnabled, pDigitalAudioData, audioSize);
+		playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 	} else {
 		userErrorHandler(2);
 	}
@@ -159,7 +162,7 @@ int main(void) {
 				last_debounce_ms = HAL_GetTick();
 				isFilterEnabled = !isFilterEnabled;
 				HAL_GPIO_TogglePin(LD5_GPIO_Port, LD5_Pin);
-				playAudio(isFilterEnabled, pDigitalAudioData, audioSize);
+				playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 		}
 
 		last_btn_state = current_btn_state;

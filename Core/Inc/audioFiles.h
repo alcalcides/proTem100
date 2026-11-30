@@ -11,6 +11,6 @@
 #include <stdint.h>
 
 void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t lengthHalfwords);
-
+void applyFilterLowPass400HzMono(const uint16_t *inMono, uint16_t *outMono, uint16_t length);
 
 #endif /* APPLICATION_USER_CORE_AUDIOFILES_H_ */

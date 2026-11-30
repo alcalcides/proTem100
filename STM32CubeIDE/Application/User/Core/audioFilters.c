@@ -7,13 +7,13 @@
 
 #include "audioFiles.h"
 
-void applyFilterLowPass400HzStereo(const uint16_t *inStereo,	uint16_t *outStereo, uint16_t lengthHalfwords) {
+void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
 	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
 	const float alpha = 0.0255106f;
 	float yL = 0.0f;
 	float yR = 0.0f;
 
-	for (uint16_t i = 0; i + 1 < lengthHalfwords; i += 2) {
+	for (uint16_t i = 0; i + 1 < length; i += 2) {
 		float xL = (float) (int16_t) inStereo[i];
 		float xR = (float) (int16_t) inStereo[i + 1];
 
@@ -22,5 +22,19 @@ void applyFilterLowPass400HzStereo(const uint16_t *inStereo,	uint16_t *outStereo
 
 		outStereo[i] = (uint16_t) (int16_t) yL;
 		outStereo[i + 1] = (uint16_t) (int16_t) yR;
+	}
+}
+
+void applyFilterLowPass400HzMono(const uint16_t *inMono, uint16_t *outMono, uint16_t length) {
+	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
+	const float alpha = 0.0255106f;
+	float y = 0.0f;
+
+	for (uint16_t i = 0; i < length; i++) {
+		float x = (float) (int16_t) inMono[i];
+
+		y = y + alpha * (x - y);
+
+		outMono[i] = (uint16_t) (int16_t) y;
 	}
 }

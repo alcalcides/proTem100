@@ -32,6 +32,7 @@ typedef struct {
 	const char *id;
 	const uint16_t *data;
 	uint16_t length;
+	uint8_t isStereo;
 } audioTrack_t;
 
 extern const audioTrack_t playList[];
