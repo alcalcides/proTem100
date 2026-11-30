@@ -24,6 +24,7 @@
 #include "audio_signals.h"
 #include "CS43L22.h"
 #include "userErrorsHandler.h"
+#include "audioFiles.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -72,24 +73,6 @@ static void MX_TIM7_Init(void);
 static void copyAudioToRam(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
 	for (uint16_t i = 0; i < length; i++) {
 		outStereo[i] = inStereo[i];
-	}
-}
-
-static void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t lengthHalfwords) {
-	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
-	const float alpha = 0.0255106f;
-	float yL = 0.0f;
-	float yR = 0.0f;
-
-	for (uint16_t i = 0; i + 1 < lengthHalfwords; i += 2) {
-		float xL = (float) (int16_t) inStereo[i];
-		float xR = (float) (int16_t) inStereo[i + 1];
-
-		yL = yL + alpha * (xL - yL);
-		yR = yR + alpha * (xR - yR);
-
-		outStereo[i] = (uint16_t) (int16_t) yL;
-		outStereo[i + 1] = (uint16_t) (int16_t) yR;
 	}
 }
 
