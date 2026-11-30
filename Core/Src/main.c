@@ -93,7 +93,7 @@ static void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *ou
 	}
 }
 
-static void playAudio(uint8_t isWithFilter, uint16_t *audioData, uint16_t length) {
+static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length) {
 	if (isWithFilter) {
 		applyFilterLowPass400HzStereo(audioData, audioBuffer, length);
 	} else {
@@ -147,7 +147,7 @@ int main(void) {
 		userErrorHandler(1);
 	}
 
-	uint16_t *pDigitalAudioData = (uint16_t *) playList[playListIndex].data;
+	const uint16_t *pDigitalAudioData = playList[playListIndex].data;
 	uint16_t audioSize = playList[playListIndex].length;
 
 	uint16_t codec_addr = CS43L22_DetectAndInit();
