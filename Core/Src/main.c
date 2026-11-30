@@ -50,7 +50,7 @@ DMA_HandleTypeDef hdma_spi3_tx;
 TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
-#define AUDIO_RAM_MAX_LEN  AUDIO_100HZ_LEN
+#define AUDIO_RAM_MAX_LEN AUDIO_MUSICA_LEN
 #define PLAYLIST_INDEX 5
 
 static uint16_t audioBuffer[AUDIO_RAM_MAX_LEN];

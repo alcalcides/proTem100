@@ -19,6 +19,7 @@
 #define AUDIO_800HZ_LEN   240U
 #define AUDIO_1600HZ_LEN  120U
 #define AUDIO_6000HZ_LEN  32U
+#define AUDIO_MUSICA_LEN  90052U
 
 /* Vetores armazenados na Flash (const) */
 extern const uint16_t audio_tone_100hz_flash[AUDIO_100HZ_LEN];
@@ -27,6 +28,7 @@ extern const uint16_t audio_tone_400hz_flash[AUDIO_400HZ_LEN];
 extern const uint16_t audio_tone_800hz_flash[AUDIO_800HZ_LEN];
 extern const uint16_t audio_tone_1600hz_flash[AUDIO_1600HZ_LEN];
 extern const uint16_t audio_tone_6000hz_flash[AUDIO_6000HZ_LEN];
+extern const uint16_t audio_musica_flash[AUDIO_MUSICA_LEN];
 
 typedef struct {
 	const char *id;
