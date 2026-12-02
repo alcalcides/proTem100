@@ -21,7 +21,6 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include "audio_signals.h"
 #include "CS43L22.h"
 #include "userErrorsHandler.h"
 #include "audioFilters.h"
@@ -50,11 +49,17 @@ DMA_HandleTypeDef hdma_spi3_tx;
 TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
-#define AUDIO_RAM_MAX_LEN  AUDIO_100HZ_LEN
-#define PLAYLIST_INDEX 7
+/* 1 ms a 96 kHz, estereo. O pacote USB tem de usar a mesma taxa. */
+#define SPEAKER_HALF_FRAMES 96U
+#define SPEAKER_HALF_WORDS  (SPEAKER_HALF_FRAMES * 2U)
+#define SPEAKER_RING_WORDS  1024U
+#define SPEAKER_RING_MASK   (SPEAKER_RING_WORDS - 1U)
 
-static uint16_t audioBuffer[AUDIO_RAM_MAX_LEN];
-static uint8_t isFilterEnabled = 0U;
+static uint16_t speakerDma[SPEAKER_HALF_WORDS * 2U];
+static uint16_t speakerRing[SPEAKER_RING_WORDS];
+static volatile uint16_t speakerWr = 0U;
+static volatile uint16_t speakerRd = 0U;
+static volatile uint8_t isFilterEnabled = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -70,23 +75,30 @@ static void MX_TIM7_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-static void copyAudioToRam(const uint16_t *in, uint16_t *out, uint16_t length) {
-	for (uint16_t i = 0; i < length; i++) {
-		out[i] = in[i];
+static void speakerFillHalf(uint16_t *dst) {
+	for (uint16_t i = 0; i < SPEAKER_HALF_WORDS; i++) {
+		if (speakerRd != speakerWr) {
+			dst[i] = speakerRing[speakerRd];
+			speakerRd = (uint16_t) ((speakerRd + 1U) & SPEAKER_RING_MASK);
+		} else {
+			dst[i] = 0U;
+		}
 	}
+	feedFilterLowPass400HzStereo(dst, SPEAKER_HALF_WORDS, isFilterEnabled);
 }
 
-static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
-	if (isWithFilter && isStereo) {
-		applyFilterLowPass400HzStereo(audioData, audioBuffer, length);
-	} else if (isWithFilter && !isStereo) {
-		applyFilterLowPass400HzMono(audioData, audioBuffer, length);
-	} else {
-		copyAudioToRam(audioData, audioBuffer, length);
-	}
+void Speaker_WritePcm(const uint8_t *pcm, uint16_t lengthBytes) {
+	for (uint16_t i = 0; i + 1U < lengthBytes; i += 2U) {
+		uint16_t next = (uint16_t) ((speakerWr + 1U) & SPEAKER_RING_MASK);
+		uint16_t sample;
 
-	HAL_I2S_DMAStop(&hi2s3);
-	HAL_I2S_Transmit_DMA(&hi2s3, audioBuffer, length);
+		if (next == speakerRd) {
+			break;
+		}
+		sample = (uint16_t) pcm[i] | (uint16_t) ((uint16_t) pcm[i + 1U] << 8);
+		speakerRing[speakerWr] = sample;
+		speakerWr = next;
+	}
 }
 
 /* USER CODE END 0 */
@@ -124,24 +136,17 @@ int main(void) {
 	MX_I2S3_Init();
 	MX_TIM7_Init();
 	/* USER CODE BEGIN 2 */
+	/* PC0 alto liga 5 V no conector USB OTG. No modo caixa de som ele fica baixo. */
+	HAL_GPIO_WritePin(OTG_FS_PowerSwitchOn_GPIO_Port, OTG_FS_PowerSwitchOn_Pin, GPIO_PIN_RESET);
 	HAL_GPIO_WritePin(LD6_GPIO_Port, LD6_Pin, GPIO_PIN_SET);
 	HAL_TIM_Base_Start_IT(&htim7);
 
-	uint8_t playListIndex = PLAYLIST_INDEX;
-	if(playListIndex >= PLAYLIST_COUNT) {
-		userErrorHandler(1);
+	if (CS43L22_DetectAndInit() == 0U) {
+		userErrorHandler(2);
 	}
-
-	const uint16_t *pDigitalAudioData = playList[playListIndex].data;
-	uint16_t audioSize = playList[playListIndex].length;
-	uint8_t isStereo = playList[playListIndex].isStereo;
-
-	uint16_t codec_addr = CS43L22_DetectAndInit();
-	if (codec_addr != 0) {
-		HAL_GPIO_WritePin(LD5_GPIO_Port, LD5_Pin, GPIO_PIN_RESET);
-		isFilterEnabled = 0U;
-		playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
-	} else {
+	speakerFillHalf(speakerDma);
+	speakerFillHalf(&speakerDma[SPEAKER_HALF_WORDS]);
+	if (HAL_I2S_Transmit_DMA(&hi2s3, speakerDma, SPEAKER_HALF_WORDS * 2U) != HAL_OK) {
 		userErrorHandler(2);
 	}
 	/* USER CODE END 2 */
@@ -160,9 +165,8 @@ int main(void) {
 		isDebounceEnough = HAL_GetTick() - last_debounce_ms > 150U;
 		if (current_btn_state && !last_btn_state && isDebounceEnough) {
 				last_debounce_ms = HAL_GetTick();
-				isFilterEnabled = !isFilterEnabled;
+				isFilterEnabled = (uint8_t) !isFilterEnabled;
 				HAL_GPIO_TogglePin(LD5_GPIO_Port, LD5_Pin);
-				playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 		}
 
 		last_btn_state = current_btn_state;
@@ -413,6 +417,18 @@ static void MX_GPIO_Init(void) {
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	if (htim->Instance == TIM7) {
 		HAL_GPIO_TogglePin(LD6_GPIO_Port, LD6_Pin);
+	}
+}
+
+void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+	if (hi2s->Instance == SPI3) {
+		speakerFillHalf(speakerDma);
+	}
+}
+
+void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s) {
+	if (hi2s->Instance == SPI3) {
+		speakerFillHalf(&speakerDma[SPEAKER_HALF_WORDS]);
 	}
 }
 /* USER CODE END 4 */

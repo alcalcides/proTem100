@@ -53,7 +53,7 @@ extern "C" {
 void Error_Handler(void);
 
 /* USER CODE BEGIN EFP */
-
+void Speaker_WritePcm(const uint8_t *pcm, uint16_t lengthBytes);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
