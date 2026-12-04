@@ -1,3 +1,6 @@
+#python output files (auxiliary scripts)
+audio_signal.txt
+
 #build outputs
 Debug/
 Release/
