@@ -51,7 +51,8 @@ TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
 #define BUFFER_LENGTH  AUDIO_100HZ_LEN
-#define PLAYLIST_INDEX 7
+#define PLAYLIST_INDEX 1
+#define INITIAL_FILTER_STATE 0U
 
 static uint16_t audioBuffer[BUFFER_LENGTH];
 static uint8_t isFilterEnabled = 0U;
@@ -139,7 +140,7 @@ int main(void) {
 	uint16_t codec_addr = CS43L22_DetectAndInit();
 	if (codec_addr != 0) {
 		HAL_GPIO_WritePin(LD5_GPIO_Port, LD5_Pin, GPIO_PIN_RESET);
-		isFilterEnabled = 0U;
+		isFilterEnabled = INITIAL_FILTER_STATE;
 		playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 	} else {
 		userErrorHandler(2);
