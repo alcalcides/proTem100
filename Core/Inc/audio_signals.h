@@ -13,8 +13,11 @@
 #include <stdint.h>
 
 /* Quantidade de half-words (uint16_t) em estéreo (L/R) para fs = 96 kHz */
+#define AUDIO_80HZ_LEN			2400U
 #define AUDIO_100HZ_LEN   		1920U
+#define AUDIO_150HZ_LEN   		1280U
 #define AUDIO_200HZ_LEN   		960U
+#define AUDIO_300HZ_LEN   		640U
 #define AUDIO_400HZ_LEN   		480U
 #define AUDIO_800HZ_LEN   		240U
 #define AUDIO_1600HZ_LEN  		120U
@@ -23,8 +26,11 @@
 #define AUDIO_12000HZ_MONO_LEN  8U
 
 /* Vetores armazenados na Flash (const) */
+extern const uint16_t audio_tone_80hz_flash[AUDIO_80HZ_LEN];
 extern const uint16_t audio_tone_100hz_flash[AUDIO_100HZ_LEN];
+extern const uint16_t audio_tone_150hz_flash[AUDIO_150HZ_LEN];
 extern const uint16_t audio_tone_200hz_flash[AUDIO_200HZ_LEN];
+extern const uint16_t audio_tone_300hz_flash[AUDIO_300HZ_LEN];
 extern const uint16_t audio_tone_400hz_flash[AUDIO_400HZ_LEN];
 extern const uint16_t audio_tone_800hz_flash[AUDIO_800HZ_LEN];
 extern const uint16_t audio_tone_1600hz_flash[AUDIO_1600HZ_LEN];
