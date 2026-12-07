@@ -31,13 +31,15 @@ extern "C" {
 #define CS43L22_REG_MASTER_B_VOL    0x21U
 
 HAL_StatusTypeDef CS43L22_WriteReg(uint16_t devAddr, uint8_t reg, uint8_t val);
+HAL_StatusTypeDef CS43L22_ReadReg(uint16_t devAddr, uint8_t reg, uint8_t *val);
+uint16_t CS43L22_DetectAndConfigure(void);
 uint16_t CS43L22_DetectAndInit(void);
 void CS43L22_Initialize(void);
 uint16_t CS43L22_DetectAddress(void);
-void CS43L22_PowerDown(uint16_t devAddr);
-void CS43L22_InitialSetUp(uint16_t devAddr);
-void CS43L22_SetUpOutput(uint16_t devAddr);
-void CS43L22_PowerUp(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_PowerDown(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_InitialSetUp(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_SetUpOutput(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_PowerUp(uint16_t devAddr);
 
 
 #ifdef __cplusplus
