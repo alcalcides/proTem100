@@ -13,7 +13,7 @@ https://github.com/alcalcides/proTem100Aux
 2. Seleciona na memória Flash uma das 15 faixas senoidais da `playList[]` (`PLAYLIST_INDEX`, índices `0..14`), incluindo subgraves (`40 Hz` a `80 Hz`), banda de corte (`100 Hz`, estéreo e mono), banda de atenuação (`150 Hz` a `12000 Hz`, estéreo e mono).
 3. Copia o sinal para `audioBuffer` na SRAM (modo *bypass*) ou aplica o filtro Butterworth de 2ª ordem em `100 Hz` com aquecimento prévio (*warm-up* de regime permanente); faixas mono são expandidas para quadros intercalados L/R no barramento I²S.
 4. Transmite o buffer continuamente em **DMA1 Stream 5 circular** para o DAC.
-5. Monitora o botão azul `B1` (`PA0`) com *debounce* de `150 ms` para alternar entre *bypass* e filtro em tempo de execução, atualizando o LED vermelho (`LD5`).
+5. Monitora o botão azul `B1` (`PA0`) com *debounce* de `50 ms` por estabilidade de estado para alternar entre *bypass* e filtro em tempo de execução executando a sequência segura do CS43L22 (Seção 4.10) antes de parar o DMA/I²S, atualizando o LED vermelho (`LD5`).
 
 ---
 
@@ -24,7 +24,7 @@ https://github.com/alcalcides/proTem100Aux
 | **Placa / MCU** | STM32F407G-DISC1 (`STM32F407VGT6`) | Cortex-M4F @ 168 MHz (`fpv4-sp-d16`), 1 MB Flash, 128 KB SRAM |
 | **Codec de áudio** | Cirrus Logic **CS43L22** | DAC estéreo + amplificador de fone P2 (endereço HAL `0x94`) |
 | **Controle I²C** | `I2C1` (`PB6` SCL, `PB9` SDA, `PD4` Reset) | Configuração do codec @ 100 kHz, PCM `0 dB` (`0x00`), Master `-19 dB` (`0xDA`) |
-| **Áudio I²S + DMA** | `I2S3` (`PA4` WS, `PC7` MCK, `PC10` SCK, `PC12` SD) + `DMA1 Stream 5` | Mestre Philips 16 bits, `MCLK = 256 Fs`, loop circular da SRAM |
+| **Áudio I²S + DMA** | `I2S3` (`PA4` WS, `PC7` MCK, `PC10` SCK, `PC12` SD; pinos em `GPIO_SPEED_FREQ_HIGH`) + `DMA1 Stream 5` | Mestre Philips 16 bits, `MCLK = 256 Fs`, loop circular da SRAM |
 | **Botão `B1`** | `PA0` | Borda de subida alterna *bypass* ↔ filtro Butterworth 100 Hz |
 | **LEDs** | `LD6` azul (`PD15`), `LD5` vermelho (`PD14`), `LD3` laranja (`PD13`) | `LD6` batimento `TIM7` (0,5 s); `LD5` filtro ativo; `LD3` erro fatal (`ERROR_CODE`) |
 
