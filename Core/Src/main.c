@@ -50,7 +50,7 @@ DMA_HandleTypeDef hdma_spi3_tx;
 TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
-#define BUFFER_LENGTH  AUDIO_80HZ_LEN
+#define BUFFER_LENGTH  AUDIO_MAX_STEREO_LEN
 #define PLAYLIST_INDEX 0
 #define INITIAL_FILTER_STATE 0U
 
