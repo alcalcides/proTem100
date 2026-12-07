@@ -11,6 +11,9 @@ extern I2C_HandleTypeDef hi2c1;
  * @retval Status HAL da escrita I2C (HAL_OK em caso de sucesso).
  */
 HAL_StatusTypeDef CS43L22_WriteReg(uint16_t devAddr, uint8_t reg, uint8_t val) {
+	if (devAddr == 0U) {
+		return HAL_ERROR;
+	}
 	return HAL_I2C_Mem_Write(&hi2c1, devAddr, reg, I2C_MEMADD_SIZE_8BIT, &val, 1U, 100U);
 }
 
@@ -19,10 +22,10 @@ HAL_StatusTypeDef CS43L22_WriteReg(uint16_t devAddr, uint8_t reg, uint8_t val) {
  * @param devAddr Endereco I2C do codec no formato HAL (0x94 ou 0x96).
  * @param reg Endereco do registrador interno do CS43L22.
  * @param val Ponteiro de saida que recebe o byte lido.
- * @retval Status HAL da leitura I2C (HAL_OK em caso de sucesso, HAL_ERROR se val for NULL ou em falha I2C).
+ * @retval Status HAL da leitura I2C (HAL_OK em caso de sucesso, HAL_ERROR se devAddr for 0, val for NULL ou em falha I2C).
  */
 HAL_StatusTypeDef CS43L22_ReadReg(uint16_t devAddr, uint8_t reg, uint8_t *val) {
-	if (val == NULL) {
+	if ((devAddr == 0U) || (val == NULL)) {
 		return HAL_ERROR;
 	}
 	return HAL_I2C_Mem_Read(&hi2c1, devAddr, reg, I2C_MEMADD_SIZE_8BIT, val, 1U, 100U);
@@ -167,6 +170,9 @@ HAL_StatusTypeDef CS43L22_SetUpOutput(uint16_t devAddr) {
 	if (CS43L22_WriteReg(devAddr, CS43L22_REG_MASTER_B_VOL, 0xDAU) != HAL_OK) {
 		return HAL_ERROR;
 	}
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_PLAYBACK_CTL2, 0x00U) != HAL_OK) {
+		return HAL_ERROR;
+	}
 
 	return HAL_OK;
 }
@@ -178,4 +184,47 @@ HAL_StatusTypeDef CS43L22_SetUpOutput(uint16_t devAddr) {
  */
 HAL_StatusTypeDef CS43L22_PowerUp(uint16_t devAddr) {
 	return CS43L22_WriteReg(devAddr, CS43L22_REG_POWER_CTL1, 0x9EU);
+}
+
+/**
+ * @brief Executa a sequencia de desligamento seguro (Datasheet Secao 4.10) silenciando saidas, desabilitando rampas e aguardando antes de parar o MCLK.
+ * @param devAddr Endereco I2C do codec no formato HAL (0x94 ou 0x96).
+ * @retval Status HAL da operacao I2C.
+ */
+HAL_StatusTypeDef CS43L22_SafePowerDown(uint16_t devAddr) {
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_PLAYBACK_CTL2, 0xF0U) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_ANALOG_ZC_SR, 0x00U) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_MISC_CTL, 0x00U) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_POWER_CTL1, 0x9FU) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	HAL_Delay(1U);
+
+	return HAL_OK;
+}
+
+/**
+ * @brief Reativa o estagio de potencia, restaura soft-ramp digital e remove o mute de saida com MCLK ativo.
+ * @param devAddr Endereco I2C do codec no formato HAL (0x94 ou 0x96).
+ * @retval Status HAL da operacao I2C.
+ */
+HAL_StatusTypeDef CS43L22_ResumeOutput(uint16_t devAddr) {
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_MISC_CTL, 0x02U) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	if (CS43L22_WriteReg(devAddr, CS43L22_REG_PLAYBACK_CTL2, 0x00U) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	if (CS43L22_PowerUp(devAddr) != HAL_OK) {
+		return HAL_ERROR;
+	}
+	HAL_Delay(5U);
+
+	return HAL_OK;
 }
