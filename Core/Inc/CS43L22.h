@@ -25,19 +25,26 @@ extern "C" {
 #define CS43L22_REG_POWER_CTL2      0x04U
 #define CS43L22_REG_CLOCKING_CTL    0x05U
 #define CS43L22_REG_INTERFACE_CTL1  0x06U
+#define CS43L22_REG_ANALOG_ZC_SR    0x0AU
+#define CS43L22_REG_MISC_CTL        0x0EU
+#define CS43L22_REG_PLAYBACK_CTL2   0x0FU
 #define CS43L22_REG_PCM_A_VOL       0x1AU
 #define CS43L22_REG_PCM_B_VOL       0x1BU
 #define CS43L22_REG_MASTER_A_VOL    0x20U
 #define CS43L22_REG_MASTER_B_VOL    0x21U
 
 HAL_StatusTypeDef CS43L22_WriteReg(uint16_t devAddr, uint8_t reg, uint8_t val);
+HAL_StatusTypeDef CS43L22_ReadReg(uint16_t devAddr, uint8_t reg, uint8_t *val);
+uint16_t CS43L22_DetectAndConfigure(void);
 uint16_t CS43L22_DetectAndInit(void);
 void CS43L22_Initialize(void);
 uint16_t CS43L22_DetectAddress(void);
-void CS43L22_PowerDown(uint16_t devAddr);
-void CS43L22_InitialSetUp(uint16_t devAddr);
-void CS43L22_SetUpOutput(uint16_t devAddr);
-void CS43L22_PowerUp(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_PowerDown(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_InitialSetUp(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_SetUpOutput(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_PowerUp(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_SafePowerDown(uint16_t devAddr);
+HAL_StatusTypeDef CS43L22_ResumeOutput(uint16_t devAddr);
 
 
 #ifdef __cplusplus
