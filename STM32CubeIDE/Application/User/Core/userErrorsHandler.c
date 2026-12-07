@@ -7,7 +7,7 @@
 
 #include "userErrorsHandler.h"
 
-int16_t ERROR_CODE = 0;
+volatile int16_t ERROR_CODE = 0;
 
 /**
  * @brief Registra um codigo de erro fatal, acende o LED laranja (LD3) e interrompe a execucao em Error_Handler().

@@ -54,9 +54,10 @@ TIM_HandleTypeDef htim7;
 #define PLAYLIST_INDEX 0
 #define INITIAL_FILTER_STATE 0U
 
-static uint16_t audioBuffer[BUFFER_LENGTH];
+uint16_t audioBuffer[BUFFER_LENGTH] __attribute__((aligned(4)));
 volatile uint16_t activeAudioLength = 0U;
-static uint8_t isFilterEnabled = 0U;
+volatile uint8_t isFilterEnabled = 0U;
+static uint8_t isCodecPoweredUp = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -80,7 +81,7 @@ static void MX_TIM7_Init(void);
  * @retval None
  */
 static void copyAudioToRam(const uint16_t *in, uint16_t *out, uint16_t length) {
-	for (uint16_t i = 0U; i < length; i++) {
+	for (uint32_t i = 0U; i < (uint32_t)length; i++) {
 		out[i] = in[i];
 	}
 }
@@ -110,15 +111,20 @@ static void syncFilterLed(uint8_t enabled) {
 }
 
 /**
- * @brief Prepara o buffer na SRAM (com filtro ou bypass) e inicia a transmissao I2S por DMA circular.
+ * @brief Prepara o buffer na SRAM com desligamento seguro do codec, parada do DMA, filtragem ou bypass, barreira __DSB e retomada da saida I2S.
+ * @param codecAddr Endereco I2C do codec CS43L22 no formato HAL (0x94 ou 0x96).
  * @param isWithFilter Seleciona o processamento: diferente de 0 aplica o Butterworth de 100 Hz; 0 copia sem filtro.
  * @param audioData Ponteiro para o vetor PCM constante na Flash.
  * @param length Quantidade de meias-palavras (uint16_t) da faixa de entrada.
  * @param isStereo Indica o formato da faixa de entrada: 1 para estereo L/R ou 0 para mono (expandido para L/R).
  * @retval None
  */
-static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
+static void playAudio(uint16_t codecAddr, uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
 	uint16_t dmaLength;
+
+	if (codecAddr == 0U) {
+		userErrorHandler(2);
+	}
 
 	if ((audioData == NULL) || (length == 0U)
 			|| (!isStereo && (length > (BUFFER_LENGTH / 2U)))
@@ -128,7 +134,14 @@ static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t 
 
 	dmaLength = isStereo ? length : (uint16_t)(length * 2U);
 
-	if (hi2s3.State != HAL_I2S_STATE_READY) {
+	if (isCodecPoweredUp != 0U) {
+		if (CS43L22_SafePowerDown(codecAddr) != HAL_OK) {
+			userErrorHandler(2);
+		}
+		isCodecPoweredUp = 0U;
+	}
+
+	if ((hi2s3.State != HAL_I2S_STATE_READY) || (hdma_spi3_tx.State != HAL_DMA_STATE_READY)) {
 		if (HAL_I2S_DMAStop(&hi2s3) != HAL_OK) {
 			userErrorHandler(4);
 		}
@@ -147,10 +160,17 @@ static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t 
 	}
 
 	activeAudioLength = dmaLength;
+	__DSB();
 
 	if (HAL_I2S_Transmit_DMA(&hi2s3, audioBuffer, dmaLength) != HAL_OK) {
 		userErrorHandler(5);
 	}
+
+	HAL_Delay(5U);
+	if (CS43L22_ResumeOutput(codecAddr) != HAL_OK) {
+		userErrorHandler(2);
+	}
+	isCodecPoweredUp = 1U;
 }
 
 /* USER CODE END 0 */
@@ -203,13 +223,8 @@ int main(void) {
 	uint16_t codec_addr = CS43L22_DetectAndConfigure();
 	if (codec_addr != 0U) {
 		isFilterEnabled = INITIAL_FILTER_STATE;
+		playAudio(codec_addr, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 		syncFilterLed(isFilterEnabled);
-		playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
-		HAL_Delay(5U);
-		if (CS43L22_PowerUp(codec_addr) != HAL_OK) {
-			userErrorHandler(2);
-		}
-		HAL_Delay(5U);
 	} else {
 		userErrorHandler(2);
 	}
@@ -217,24 +232,27 @@ int main(void) {
 
 	/* Infinite loop */
 	/* USER CODE BEGIN WHILE */
-	GPIO_PinState current_btn_state;
-	GPIO_PinState last_btn_state = GPIO_PIN_RESET;
-	uint32_t last_debounce_ms = 0U;
-	uint8_t isDebounceEnough;
+	GPIO_PinState stable_btn_state = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin);
+	GPIO_PinState last_raw_btn_state = stable_btn_state;
+	uint32_t last_edge_ms = HAL_GetTick();
 	while (1) {
 		/* USER CODE END WHILE */
 
 		/* USER CODE BEGIN 3 */
-		current_btn_state = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin);
-		isDebounceEnough = (uint8_t)((HAL_GetTick() - last_debounce_ms) > 150U);
-		if (current_btn_state && !last_btn_state && isDebounceEnough) {
-				last_debounce_ms = HAL_GetTick();
-				isFilterEnabled = !isFilterEnabled;
-				syncFilterLed(isFilterEnabled);
-				playAudio(isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+		GPIO_PinState raw_btn_state = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin);
+		uint32_t now_ms = HAL_GetTick();
+		if (raw_btn_state != last_raw_btn_state) {
+			last_edge_ms = now_ms;
+			last_raw_btn_state = raw_btn_state;
 		}
-
-		last_btn_state = current_btn_state;
+		if (((now_ms - last_edge_ms) >= 50U) && (raw_btn_state != stable_btn_state)) {
+			stable_btn_state = raw_btn_state;
+			if (stable_btn_state == GPIO_PIN_SET) {
+				isFilterEnabled = !isFilterEnabled;
+				playAudio(codec_addr, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+				syncFilterLed(isFilterEnabled);
+			}
+		}
 
 	}
 	/* USER CODE END 3 */

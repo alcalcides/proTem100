@@ -9,7 +9,7 @@
 
 #include "main.h"
 
-extern int16_t ERROR_CODE;
+extern volatile int16_t ERROR_CODE;
 void userErrorHandler(int16_t code);
 
 #endif /* APPLICATION_USER_CORE_USER_ERRORS_HANDLER_H_ */
