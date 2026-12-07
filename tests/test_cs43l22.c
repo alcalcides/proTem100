@@ -144,6 +144,7 @@ static void testResetPulseAndRegisterConfiguration(void) {
 	assert(g_bus.regs[CS43L22_REG_PCM_B_VOL] == 0x00U);
 	assert(g_bus.regs[CS43L22_REG_MASTER_A_VOL] == 0xDAU);
 	assert(g_bus.regs[CS43L22_REG_MASTER_B_VOL] == 0xDAU);
+	assert(g_bus.regs[CS43L22_REG_PLAYBACK_CTL2] == 0x00U);
 	assert(g_bus.regs[CS43L22_REG_POWER_CTL1] == 0x01U);
 
 	assert(CS43L22_PowerUp(addr) == HAL_OK);
@@ -177,9 +178,61 @@ static void testAddressFallbackAndErrorHandling(void) {
 	assert(CS43L22_ReadReg(CS43L22_I2C_ADDR_1, 0x32U, NULL) == HAL_ERROR);
 }
 
+static void testSafePowerDownAndResumeSequence(void) {
+	uint32_t startWrite;
+	uint32_t startDelay;
+	uint8_t dummy = 0xAAU;
+
+	resetMockBus();
+	assert(CS43L22_WriteReg(0U, CS43L22_REG_POWER_CTL1, 0x9EU) == HAL_ERROR);
+	assert(CS43L22_ReadReg(0U, 0x32U, &dummy) == HAL_ERROR);
+	assert(dummy == 0xAAU);
+	assert(g_bus.writeCount == 0U);
+	assert(g_bus.readCount == 0U);
+
+	startWrite = g_bus.writeCount;
+	startDelay = g_bus.delayCalls;
+	assert(CS43L22_SafePowerDown(CS43L22_I2C_ADDR_1) == HAL_OK);
+	assert(g_bus.writeCount == startWrite + 4U);
+	assert(g_bus.writes[startWrite + 0U].reg == CS43L22_REG_PLAYBACK_CTL2);
+	assert(g_bus.writes[startWrite + 0U].val == 0xF0U);
+	assert(g_bus.writes[startWrite + 1U].reg == CS43L22_REG_ANALOG_ZC_SR);
+	assert(g_bus.writes[startWrite + 1U].val == 0x00U);
+	assert(g_bus.writes[startWrite + 2U].reg == CS43L22_REG_MISC_CTL);
+	assert(g_bus.writes[startWrite + 2U].val == 0x00U);
+	assert(g_bus.writes[startWrite + 3U].reg == CS43L22_REG_POWER_CTL1);
+	assert(g_bus.writes[startWrite + 3U].val == 0x9FU);
+	assert(g_bus.delayCalls >= startDelay + 1U);
+
+	startWrite = g_bus.writeCount;
+	startDelay = g_bus.delayCalls;
+	assert(CS43L22_ResumeOutput(CS43L22_I2C_ADDR_1) == HAL_OK);
+	assert(g_bus.writeCount == startWrite + 3U);
+	assert(g_bus.writes[startWrite + 0U].reg == CS43L22_REG_MISC_CTL);
+	assert(g_bus.writes[startWrite + 0U].val == 0x02U);
+	assert(g_bus.writes[startWrite + 1U].reg == CS43L22_REG_PLAYBACK_CTL2);
+	assert(g_bus.writes[startWrite + 1U].val == 0x00U);
+	assert(g_bus.writes[startWrite + 2U].reg == CS43L22_REG_POWER_CTL1);
+	assert(g_bus.writes[startWrite + 2U].val == 0x9EU);
+	assert(g_bus.delayCalls >= startDelay + 1U);
+
+	for (int32_t failIdx = 0; failIdx < 4; failIdx++) {
+		resetMockBus();
+		g_bus.failWriteAt = failIdx;
+		assert(CS43L22_SafePowerDown(CS43L22_I2C_ADDR_1) == HAL_ERROR);
+	}
+
+	for (int32_t failIdx = 0; failIdx < 3; failIdx++) {
+		resetMockBus();
+		g_bus.failWriteAt = failIdx;
+		assert(CS43L22_ResumeOutput(CS43L22_I2C_ADDR_1) == HAL_ERROR);
+	}
+}
+
 int main(void) {
 	testResetPulseAndRegisterConfiguration();
 	testAddressFallbackAndErrorHandling();
+	testSafePowerDownAndResumeSequence();
 	printf("test_cs43l22: all assertions passed.\n");
 	return 0;
 }

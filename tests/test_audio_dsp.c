@@ -243,12 +243,39 @@ static void testFilterEdgeCases(void) {
 	assert(outBuf[3] == 0xDDDDU);
 }
 
+static void testInPlaceAliasingAndLargeLengthNoOverflow(void) {
+	uint16_t separateStereo[AUDIO_100HZ_LEN];
+	uint16_t inPlaceStereo[AUDIO_100HZ_LEN];
+	uint16_t separateMono[AUDIO_100HZ_MONO_LEN];
+	uint16_t inPlaceMono[AUDIO_100HZ_MONO_LEN];
+	static uint16_t largeIn[64000U];
+	static uint16_t largeOut[64000U];
+
+	memcpy(inPlaceStereo, audio_tone_100hz_flash, sizeof(inPlaceStereo));
+	applyFilterButterworthLowPass100HzStereo(audio_tone_100hz_flash, separateStereo, AUDIO_100HZ_LEN);
+	applyFilterButterworthLowPass100HzStereo(inPlaceStereo, inPlaceStereo, AUDIO_100HZ_LEN);
+	assert(memcmp(separateStereo, inPlaceStereo, sizeof(separateStereo)) == 0);
+
+	memcpy(inPlaceMono, audio_tone_100hz_mono_flash, sizeof(inPlaceMono));
+	applyFilterButterworthLowPass100HzMono(audio_tone_100hz_mono_flash, separateMono, AUDIO_100HZ_MONO_LEN);
+	applyFilterButterworthLowPass100HzMono(inPlaceMono, inPlaceMono, AUDIO_100HZ_MONO_LEN);
+	assert(memcmp(separateMono, inPlaceMono, sizeof(separateMono)) == 0);
+
+	for (uint32_t i = 0U; i < 64000U; i++) {
+		largeIn[i] = (uint16_t)(int16_t)10000;
+	}
+	applyFilterButterworthLowPass100HzMono(largeIn, largeOut, 64000U);
+	assert((int16_t)largeOut[0] > 9900);
+	assert((int16_t)largeOut[63999U] > 9900);
+}
+
 int main(void) {
 	testPlaylistIntegrityAndSineAccuracy();
 	testButterworthFrequencyResponseAndContinuity();
 	testStereoAndMonoFilterParity();
 	testSaturationClampingOnSquareStep();
 	testFilterEdgeCases();
+	testInPlaceAliasingAndLargeLengthNoOverflow();
 	printf("test_audio_dsp: all assertions passed.\n");
 	return 0;
 }

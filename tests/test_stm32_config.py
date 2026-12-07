@@ -94,8 +94,38 @@ def test_i2s_clock_configuration_matches_48khz_across_ioc_and_hal() -> None:
     assert abs(actual_fs - 48000.0) / 48000.0 < 0.0002
 
 
+def test_i2s3_gpio_pins_configured_for_high_speed() -> None:
+    ioc = parse_ioc(REPO_ROOT / "proTem100.ioc")
+    msp_c = (REPO_ROOT / "Core/Src/stm32f4xx_hal_msp.c").read_text(encoding="utf-8")
+
+    for pin in ("PA4", "PC7", "PC10", "PC12"):
+        assert ioc[f"{pin}.GPIO_Speed"] == "GPIO_SPEED_FREQ_HIGH"
+
+    i2s_msp_match = re.search(
+        r"void HAL_I2S_MspInit\([^\)]*\)\s*\{(.*?)\n\}", msp_c, re.DOTALL
+    )
+    assert i2s_msp_match is not None
+    i2s_msp_body = i2s_msp_match.group(1)
+    assert i2s_msp_body.count("GPIO_SPEED_FREQ_HIGH") == 2
+    assert "GPIO_SPEED_FREQ_LOW" not in i2s_msp_body
+
+
 def test_main_flow_safety_invariants() -> None:
     main_c = (REPO_ROOT / "Core/Src/main.c").read_text(encoding="utf-8")
+    err_h = (REPO_ROOT / "Core/Inc/userErrorsHandler.h").read_text(encoding="utf-8")
+    err_c = (
+        REPO_ROOT / "STM32CubeIDE/Application/User/Core/userErrorsHandler.c"
+    ).read_text(encoding="utf-8")
+
+    assert re.search(
+        r"^uint16_t audioBuffer\[BUFFER_LENGTH\][^;]*__attribute__\(\(aligned\(4\)\)\);",
+        main_c,
+        re.MULTILINE,
+    )
+    assert "static uint16_t audioBuffer" not in main_c
+    assert "volatile uint8_t isFilterEnabled = 0U;" in main_c
+    assert "extern volatile int16_t ERROR_CODE;" in err_h
+    assert "volatile int16_t ERROR_CODE = 0;" in err_c
 
     play_audio_match = re.search(
         r"static void playAudio\([^\)]*\)\s*\{(.*?)\n\}", main_c, re.DOTALL
@@ -103,19 +133,33 @@ def test_main_flow_safety_invariants() -> None:
     assert play_audio_match is not None
     play_audio_body = play_audio_match.group(1)
 
+    pwr_down_pos = play_audio_body.find("CS43L22_SafePowerDown")
     stop_pos = play_audio_body.find("HAL_I2S_DMAStop")
     filter_pos = play_audio_body.find("applyFilterButterworthLowPass100HzStereo")
     copy_pos = play_audio_body.find("copyAudioToRam")
+    dsb_pos = play_audio_body.find("__DSB()")
     tx_pos = play_audio_body.find("HAL_I2S_Transmit_DMA")
+    resume_pos = play_audio_body.find("CS43L22_ResumeOutput")
 
-    assert 0 <= stop_pos < filter_pos < copy_pos < tx_pos
+    assert (
+        0
+        <= pwr_down_pos
+        < stop_pos
+        < filter_pos
+        < copy_pos
+        < dsb_pos
+        < tx_pos
+        < resume_pos
+    )
+    assert "hdma_spi3_tx.State != HAL_DMA_STATE_READY" in play_audio_body
     assert "expandMonoToStereoInPlace" in play_audio_body
     assert "BUFFER_LENGTH" in play_audio_body
 
     cfg_pos = main_c.find("CS43L22_DetectAndConfigure")
-    start_pos = main_c.find("playAudio(isFilterEnabled", cfg_pos)
-    pwr_pos = main_c.find("CS43L22_PowerUp(codec_addr)")
+    start_pos = main_c.find("playAudio(codec_addr, isFilterEnabled", cfg_pos)
+    assert 0 <= cfg_pos < start_pos
 
-    assert 0 <= cfg_pos < start_pos < pwr_pos
+    assert "stable_btn_state" in main_c
+    assert "last_raw_btn_state" in main_c
     assert "syncFilterLed(isFilterEnabled);" in main_c
     assert "HAL_GPIO_TogglePin(LD5_GPIO_Port" not in main_c
