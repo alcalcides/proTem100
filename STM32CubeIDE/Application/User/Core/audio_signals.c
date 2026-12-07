@@ -1,4 +1,5 @@
 #include "audio_signals.h"
+#include <stddef.h>
 
 const uint16_t audio_tone_40hz_flash[AUDIO_40HZ_LEN] = {
 		0x0000, 0x0000, 0x00AC, 0x00AC, 0x0157, 0x0157, 0x0203, 0x0203,
@@ -1353,21 +1354,22 @@ const uint16_t audio_tone_12000hz_mono_flash[AUDIO_12000HZ_MONO_LEN] = {
 };
 
 const audioTrack_t playList[] = {
-	{"40Hz", audio_tone_40hz_flash, AUDIO_40HZ_LEN, 1U},
-	{"50Hz", audio_tone_50hz_flash, AUDIO_50HZ_LEN, 1U},
-	{"60Hz", audio_tone_60hz_flash, AUDIO_60HZ_LEN, 1U},
-	{"80Hz", audio_tone_80hz_flash, AUDIO_80HZ_LEN, 1U},
-	{"100Hz", audio_tone_100hz_flash, AUDIO_100HZ_LEN, 1U},
-	{"150Hz", audio_tone_150hz_flash, AUDIO_150HZ_LEN, 1U},
-	{"200Hz", audio_tone_200hz_flash, AUDIO_200HZ_LEN, 1U},
-	{"300Hz", audio_tone_300hz_flash, AUDIO_300HZ_LEN, 1U},
-	{"400Hz", audio_tone_400hz_flash, AUDIO_400HZ_LEN, 1U},
-	{"800Hz", audio_tone_800hz_flash, AUDIO_800HZ_LEN, 1U},
-	{"1600Hz", audio_tone_1600hz_flash, AUDIO_1600HZ_LEN, 1U},
-	{"6000Hz", audio_tone_6000hz_flash, AUDIO_6000HZ_LEN, 1U},
-	{"12000Hz", audio_tone_12000hz_flash, AUDIO_12000HZ_LEN, 1U},
-	{"100HzMono", audio_tone_100hz_mono_flash, AUDIO_100HZ_MONO_LEN, 0U},
-	{"12000HzMono", audio_tone_12000hz_mono_flash, AUDIO_12000HZ_MONO_LEN, 0U},
+	{"40Hz", audio_tone_40hz_flash, AUDIO_40HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"50Hz", audio_tone_50hz_flash, AUDIO_50HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"60Hz", audio_tone_60hz_flash, AUDIO_60HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"80Hz", audio_tone_80hz_flash, AUDIO_80HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"100Hz", audio_tone_100hz_flash, AUDIO_100HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"150Hz", audio_tone_150hz_flash, AUDIO_150HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"200Hz", audio_tone_200hz_flash, AUDIO_200HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"300Hz", audio_tone_300hz_flash, AUDIO_300HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"400Hz", audio_tone_400hz_flash, AUDIO_400HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"800Hz", audio_tone_800hz_flash, AUDIO_800HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"1600Hz", audio_tone_1600hz_flash, AUDIO_1600HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"6000Hz", audio_tone_6000hz_flash, AUDIO_6000HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"12000Hz", audio_tone_12000hz_flash, AUDIO_12000HZ_LEN, 1U, AUDIO_TRACK_PCM_LOOP},
+	{"100HzMono", audio_tone_100hz_mono_flash, AUDIO_100HZ_MONO_LEN, 0U, AUDIO_TRACK_PCM_LOOP},
+	{"12000HzMono", audio_tone_12000hz_mono_flash, AUDIO_12000HZ_MONO_LEN, 0U, AUDIO_TRACK_PCM_LOOP},
+	{"Chiptune8Bit", NULL, AUDIO_STREAM_BUFFER_LEN, 1U, AUDIO_TRACK_SYNTH_CHIPTUNE},
 };
 
 const uint8_t PLAYLIST_COUNT = sizeof(playList) / sizeof(playList[0]);

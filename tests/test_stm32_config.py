@@ -124,6 +124,8 @@ def test_main_flow_safety_invariants() -> None:
     )
     assert "static uint16_t audioBuffer" not in main_c
     assert "volatile uint8_t isFilterEnabled = 0U;" in main_c
+    assert "volatile uint8_t activeFilterIndex = 0U;" in main_c
+    assert "#define FILTER_INDEX" in main_c
     assert "extern volatile int16_t ERROR_CODE;" in err_h
     assert "volatile int16_t ERROR_CODE = 0;" in err_c
 
@@ -135,7 +137,7 @@ def test_main_flow_safety_invariants() -> None:
 
     pwr_down_pos = play_audio_body.find("CS43L22_SafePowerDown")
     stop_pos = play_audio_body.find("HAL_I2S_DMAStop")
-    filter_pos = play_audio_body.find("applyFilterButterworthLowPass100HzStereo")
+    filter_pos = play_audio_body.find("applyAudioFilterStereo")
     copy_pos = play_audio_body.find("copyAudioToRam")
     dsb_pos = play_audio_body.find("__DSB()")
     tx_pos = play_audio_body.find("HAL_I2S_Transmit_DMA")
@@ -153,13 +155,56 @@ def test_main_flow_safety_invariants() -> None:
     )
     assert "hdma_spi3_tx.State != HAL_DMA_STATE_READY" in play_audio_body
     assert "expandMonoToStereoInPlace" in play_audio_body
+    assert "userErrorHandler(6)" in play_audio_body
     assert "BUFFER_LENGTH" in play_audio_body
 
-    cfg_pos = main_c.find("CS43L22_DetectAndConfigure")
-    start_pos = main_c.find("playAudio(codec_addr, isFilterEnabled", cfg_pos)
-    assert 0 <= cfg_pos < start_pos
+    stream_match = re.search(
+        r"static void startStreamingAudio\([^\)]*\)\s*\{(.*?)\n\}", main_c, re.DOTALL
+    )
+    assert stream_match is not None
+    stream_body = stream_match.group(1)
+    s_pwr_pos = stream_body.find("CS43L22_SafePowerDown")
+    s_stop_pos = stream_body.find("HAL_I2S_DMAStop")
+    s_reset_pos = stream_body.find("chiptuneSynthReset")
+    s_freset_pos = stream_body.find("audioFilterStreamReset")
+    s_render_pos = stream_body.find("renderStreamHalf")
+    s_dsb_pos = stream_body.find("__DSB()")
+    s_tx_pos = stream_body.find("HAL_I2S_Transmit_DMA")
+    s_resume_pos = stream_body.find("CS43L22_ResumeOutput")
+    assert (
+        0
+        <= s_pwr_pos
+        < s_stop_pos
+        < s_reset_pos
+        < s_freset_pos
+        < s_render_pos
+        < s_dsb_pos
+        < s_tx_pos
+        < s_resume_pos
+    )
 
+    cfg_pos = main_c.find("CS43L22_DetectAndConfigure")
+    play_call_pos = main_c.find("playAudio(codec_addr, activeFilterId", cfg_pos)
+    stream_call_pos = main_c.find("startStreamingAudio(codec_addr, activeFilterId", cfg_pos)
+    assert 0 <= cfg_pos < stream_call_pos < play_call_pos
+
+    assert "HAL_I2S_TxHalfCpltCallback" in main_c
+    assert "HAL_I2S_TxCpltCallback" in main_c
+    assert "streamFirstHalfPending" in main_c
+    assert "streamSecondHalfPending" in main_c
+    assert "chiptuneSynthFillStereo" in main_c
     assert "stable_btn_state" in main_c
     assert "last_raw_btn_state" in main_c
     assert "syncFilterLed(isFilterEnabled);" in main_c
     assert "HAL_GPIO_TogglePin(LD5_GPIO_Port" not in main_c
+
+
+def test_firmware_dsp_sources_have_no_libm_dependency() -> None:
+    firmware_paths = (
+        REPO_ROOT / "STM32CubeIDE/Application/User/Core/audioFilters.c",
+        REPO_ROOT / "STM32CubeIDE/Application/User/Core/audioSynth.c",
+        REPO_ROOT / "Core/Src/main.c",
+    )
+    for src_path in firmware_paths:
+        content = src_path.read_text(encoding="utf-8")
+        assert "math.h" not in content, f"Unexpected math.h dependency in {src_path}"

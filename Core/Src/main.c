@@ -25,6 +25,7 @@
 #include "CS43L22.h"
 #include "userErrorsHandler.h"
 #include "audioFilters.h"
+#include "audioSynth.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -50,14 +51,27 @@ DMA_HandleTypeDef hdma_spi3_tx;
 TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
-#define BUFFER_LENGTH  AUDIO_MAX_STEREO_LEN
-#define PLAYLIST_INDEX 0
+#define BUFFER_LENGTH        AUDIO_MAX_STEREO_LEN
+/* PLAYLIST_INDEX: 0..14 = senoides de 1 ciclo em Flash; 15 = musica Chiptune8Bit em tempo real */
+#define PLAYLIST_INDEX       0
+/* FILTER_INDEX: 0 = LPF 100 Hz, 1 = HPF 1000 Hz, 2 = BPF 300-3400 Hz */
+#define FILTER_INDEX         AUDIO_FILTER_LPF_100HZ
 #define INITIAL_FILTER_STATE 0U
 
 uint16_t audioBuffer[BUFFER_LENGTH] __attribute__((aligned(4)));
 volatile uint16_t activeAudioLength = 0U;
 volatile uint8_t isFilterEnabled = 0U;
+volatile uint8_t activeFilterIndex = 0U;
 static uint8_t isCodecPoweredUp = 0U;
+static uint8_t isStreamingTrack = 0U;
+static ChiptuneSynthState chiptuneSynthState;
+static AudioFilterStreamState streamFilterState;
+/*
+ * TRICKY: duas flags volatile uint8_t separadas (em vez de um bitmask compartilhado) evitam
+ * condicao de corrida read-modify-write entre a interrupcao do DMA e o laco while(1).
+ */
+static volatile uint8_t streamFirstHalfPending = 0U;
+static volatile uint8_t streamSecondHalfPending = 0U;
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -113,17 +127,22 @@ static void syncFilterLed(uint8_t enabled) {
 /**
  * @brief Prepara o buffer na SRAM com desligamento seguro do codec, parada do DMA, filtragem ou bypass, barreira __DSB e retomada da saida I2S.
  * @param codecAddr Endereco I2C do codec CS43L22 no formato HAL (0x94 ou 0x96).
- * @param isWithFilter Seleciona o processamento: diferente de 0 aplica o Butterworth de 100 Hz; 0 copia sem filtro.
+ * @param filterId Seleciona o filtro ativo na tabela filterList[] quando isWithFilter != 0.
+ * @param isWithFilter Seleciona o processamento: diferente de 0 aplica o filtro; 0 copia sem filtro.
  * @param audioData Ponteiro para o vetor PCM constante na Flash.
  * @param length Quantidade de meias-palavras (uint16_t) da faixa de entrada.
  * @param isStereo Indica o formato da faixa de entrada: 1 para estereo L/R ou 0 para mono (expandido para L/R).
  * @retval None
  */
-static void playAudio(uint16_t codecAddr, uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
+static void playAudio(uint16_t codecAddr, AudioFilterId filterId, uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
 	uint16_t dmaLength;
 
 	if (codecAddr == 0U) {
 		userErrorHandler(2);
+	}
+
+	if (audioFilterGetSpec(filterId) == NULL) {
+		userErrorHandler(6);
 	}
 
 	if ((audioData == NULL) || (length == 0U)
@@ -148,9 +167,9 @@ static void playAudio(uint16_t codecAddr, uint8_t isWithFilter, const uint16_t *
 	}
 
 	if (isWithFilter && isStereo) {
-		applyFilterButterworthLowPass100HzStereo(audioData, audioBuffer, length);
+		applyAudioFilterStereo(filterId, audioData, audioBuffer, length);
 	} else if (isWithFilter && !isStereo) {
-		applyFilterButterworthLowPass100HzMono(audioData, audioBuffer, length);
+		applyAudioFilterMono(filterId, audioData, audioBuffer, length);
 		expandMonoToStereoInPlace(audioBuffer, length);
 	} else if (isStereo) {
 		copyAudioToRam(audioData, audioBuffer, length);
@@ -163,6 +182,72 @@ static void playAudio(uint16_t codecAddr, uint8_t isWithFilter, const uint16_t *
 	__DSB();
 
 	if (HAL_I2S_Transmit_DMA(&hi2s3, audioBuffer, dmaLength) != HAL_OK) {
+		userErrorHandler(5);
+	}
+
+	HAL_Delay(5U);
+	if (CS43L22_ResumeOutput(codecAddr) != HAL_OK) {
+		userErrorHandler(2);
+	}
+	isCodecPoweredUp = 1U;
+}
+
+/**
+ * @brief Sintetiza e filtra in-place uma metade inativa do buffer circular ping-pong.
+ * @param halfBuffer Ponteiro para o inicio da metade do buffer SRAM (1a ou 2a metade).
+ * @param halfLengthHalfwords Quantidade de meias-palavras (uint16_t) da metade a renderizar.
+ * @retval None
+ */
+static void renderStreamHalf(uint16_t *halfBuffer, uint16_t halfLengthHalfwords) {
+	/* A sintese grava direto na metade livre do DMA e o filtro processa in-place com crossfade */
+	chiptuneSynthFillStereo(&chiptuneSynthState, halfBuffer, halfLengthHalfwords);
+	audioFilterStreamProcessStereo(&streamFilterState, halfBuffer, halfBuffer, halfLengthHalfwords, isFilterEnabled);
+}
+
+/**
+ * @brief Inicia o streaming DMA ping-pong da faixa musical apos configurar codec, estado do filtro e duas metades iniciais.
+ * @param codecAddr Endereco I2C do codec CS43L22 no formato HAL (0x94 ou 0x96).
+ * @param filterId Filtro selecionado em FILTER_INDEX para a alternancia ao vivo via B1.
+ * @param isWithFilter Estado inicial do filtro (0 = bypass; diferente de 0 = filtro ativo).
+ * @retval None
+ */
+static void startStreamingAudio(uint16_t codecAddr, AudioFilterId filterId, uint8_t isWithFilter) {
+	if (codecAddr == 0U) {
+		userErrorHandler(2);
+	}
+	if (audioFilterGetSpec(filterId) == NULL) {
+		userErrorHandler(6);
+	}
+
+	if (isCodecPoweredUp != 0U) {
+		if (CS43L22_SafePowerDown(codecAddr) != HAL_OK) {
+			userErrorHandler(2);
+		}
+		isCodecPoweredUp = 0U;
+	}
+
+	if ((hi2s3.State != HAL_I2S_STATE_READY) || (hdma_spi3_tx.State != HAL_DMA_STATE_READY)) {
+		if (HAL_I2S_DMAStop(&hi2s3) != HAL_OK) {
+			userErrorHandler(4);
+		}
+	}
+
+	chiptuneSynthReset(&chiptuneSynthState);
+	audioFilterStreamReset(&streamFilterState, filterId, isWithFilter);
+	streamFirstHalfPending = 0U;
+	streamSecondHalfPending = 0U;
+
+	/*
+	 * TRICKY: preenche as duas metades de 1200 meias-palavras (12,5 ms cada) ANTES de ligar
+	 * o DMA circular e executa barreira de memoria antes da transmissao I2S.
+	 */
+	renderStreamHalf(&audioBuffer[0], AUDIO_STREAM_HALF_LEN);
+	renderStreamHalf(&audioBuffer[AUDIO_STREAM_HALF_LEN], AUDIO_STREAM_HALF_LEN);
+
+	activeAudioLength = AUDIO_STREAM_BUFFER_LEN;
+	__DSB();
+
+	if (HAL_I2S_Transmit_DMA(&hi2s3, audioBuffer, AUDIO_STREAM_BUFFER_LEN) != HAL_OK) {
 		userErrorHandler(5);
 	}
 
@@ -216,14 +301,27 @@ int main(void) {
 		userErrorHandler(1);
 	}
 
+	uint8_t filterIndex = (uint8_t)FILTER_INDEX;
+	if (filterIndex >= FILTER_COUNT) {
+		userErrorHandler(6);
+	}
+	AudioFilterId activeFilterId = (AudioFilterId)filterIndex;
+	activeFilterIndex = filterIndex;
+
 	const uint16_t *pDigitalAudioData = playList[playListIndex].data;
 	uint16_t audioSize = playList[playListIndex].length;
 	uint8_t isStereo = playList[playListIndex].isStereo;
+	AudioTrackType trackType = playList[playListIndex].type;
+	isStreamingTrack = (trackType == AUDIO_TRACK_SYNTH_CHIPTUNE) ? 1U : 0U;
 
 	uint16_t codec_addr = CS43L22_DetectAndConfigure();
 	if (codec_addr != 0U) {
 		isFilterEnabled = INITIAL_FILTER_STATE;
-		playAudio(codec_addr, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+		if (isStreamingTrack != 0U) {
+			startStreamingAudio(codec_addr, activeFilterId, isFilterEnabled);
+		} else {
+			playAudio(codec_addr, activeFilterId, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+		}
 		syncFilterLed(isFilterEnabled);
 	} else {
 		userErrorHandler(2);
@@ -239,6 +337,22 @@ int main(void) {
 		/* USER CODE END WHILE */
 
 		/* USER CODE BEGIN 3 */
+		if (streamFirstHalfPending != 0U) {
+			/*
+			 * TRICKY: limpa a flag ANTES de sintetizar o bloco e executa __DSB() ao terminar.
+			 * Se uma nova IRQ chegar durante a renderizacao, o proximo ciclo nao sera perdido e o DMA
+			 * sempre enxergara os dados recem-gravados na SRAM.
+			 */
+			streamFirstHalfPending = 0U;
+			renderStreamHalf(&audioBuffer[0], AUDIO_STREAM_HALF_LEN);
+			__DSB();
+		}
+		if (streamSecondHalfPending != 0U) {
+			streamSecondHalfPending = 0U;
+			renderStreamHalf(&audioBuffer[AUDIO_STREAM_HALF_LEN], AUDIO_STREAM_HALF_LEN);
+			__DSB();
+		}
+
 		GPIO_PinState raw_btn_state = HAL_GPIO_ReadPin(B1_GPIO_Port, B1_Pin);
 		uint32_t now_ms = HAL_GetTick();
 		if (raw_btn_state != last_raw_btn_state) {
@@ -249,7 +363,10 @@ int main(void) {
 			stable_btn_state = raw_btn_state;
 			if (stable_btn_state == GPIO_PIN_SET) {
 				isFilterEnabled = !isFilterEnabled;
-				playAudio(codec_addr, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+				/* Em streaming nao paramos DMA nem codec: renderStreamHalf aplica crossfade no proximo bloco */
+				if (isStreamingTrack == 0U) {
+					playAudio(codec_addr, activeFilterId, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
+				}
 				syncFilterLed(isFilterEnabled);
 			}
 		}
@@ -505,6 +622,36 @@ static void MX_GPIO_Init(void) {
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	if (htim->Instance == TIM7) {
 		HAL_GPIO_TogglePin(LD6_GPIO_Port, LD6_Pin);
+	}
+}
+
+/**
+ * @brief Callback DMA de meia transferencia I2S; libera a primeira metade de audioBuffer para o proximo bloco.
+ * @param hi2s Ponteiro para o handle da interface I2S que gerou a interrupcao.
+ * @retval None
+ */
+void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+	/*
+	 * TRICKY: quando HalfCplt dispara, o DMA acabou de transmitir a 1a metade [0..1199] e passou
+	 * a ler a 2a metade [1200..2399], deixando a 1a metade livre para a CPU sobrescrever com seguranca.
+	 */
+	if ((hi2s->Instance == SPI3) && (isStreamingTrack != 0U)) {
+		streamFirstHalfPending = 1U;
+	}
+}
+
+/**
+ * @brief Callback DMA de transferencia completa I2S; libera a segunda metade de audioBuffer para o proximo bloco.
+ * @param hi2s Ponteiro para o handle da interface I2S que gerou a interrupcao.
+ * @retval None
+ */
+void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s) {
+	/*
+	 * TRICKY: quando TxCplt dispara, o DMA acabou de transmitir a 2a metade [1200..2399] e deu a volta
+	 * circular para a 1a metade [0..1199], deixando a 2a metade livre para a CPU sobrescrever.
+	 */
+	if ((hi2s->Instance == SPI3) && (isStreamingTrack != 0U)) {
+		streamSecondHalfPending = 1U;
 	}
 }
 /* USER CODE END 4 */
