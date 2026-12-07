@@ -52,7 +52,9 @@ TIM_HandleTypeDef htim7;
 
 /* USER CODE BEGIN PV */
 #define BUFFER_LENGTH        AUDIO_MAX_STEREO_LEN
+/* PLAYLIST_INDEX: 0..14 = senoides de 1 ciclo em Flash; 15 = musica Chiptune8Bit em tempo real */
 #define PLAYLIST_INDEX       0
+/* FILTER_INDEX: 0 = LPF 100 Hz, 1 = HPF 1000 Hz, 2 = BPF 300-3400 Hz */
 #define FILTER_INDEX         AUDIO_FILTER_LPF_100HZ
 #define INITIAL_FILTER_STATE 0U
 
@@ -64,6 +66,10 @@ static uint8_t isCodecPoweredUp = 0U;
 static uint8_t isStreamingTrack = 0U;
 static ChiptuneSynthState chiptuneSynthState;
 static AudioFilterStreamState streamFilterState;
+/*
+ * TRICKY: duas flags volatile uint8_t separadas (em vez de um bitmask compartilhado) evitam
+ * condicao de corrida read-modify-write entre a interrupcao do DMA e o laco while(1).
+ */
 static volatile uint8_t streamFirstHalfPending = 0U;
 static volatile uint8_t streamSecondHalfPending = 0U;
 /* USER CODE END PV */
@@ -186,11 +192,25 @@ static void playAudio(uint16_t codecAddr, AudioFilterId filterId, uint8_t isWith
 	isCodecPoweredUp = 1U;
 }
 
+/**
+ * @brief Sintetiza e filtra in-place uma metade inativa do buffer circular ping-pong.
+ * @param halfBuffer Ponteiro para o inicio da metade do buffer SRAM (1a ou 2a metade).
+ * @param halfLengthHalfwords Quantidade de meias-palavras (uint16_t) da metade a renderizar.
+ * @retval None
+ */
 static void renderStreamHalf(uint16_t *halfBuffer, uint16_t halfLengthHalfwords) {
+	/* A sintese grava direto na metade livre do DMA e o filtro processa in-place com crossfade */
 	chiptuneSynthFillStereo(&chiptuneSynthState, halfBuffer, halfLengthHalfwords);
 	audioFilterStreamProcessStereo(&streamFilterState, halfBuffer, halfBuffer, halfLengthHalfwords, isFilterEnabled);
 }
 
+/**
+ * @brief Inicia o streaming DMA ping-pong da faixa musical apos configurar codec, estado do filtro e duas metades iniciais.
+ * @param codecAddr Endereco I2C do codec CS43L22 no formato HAL (0x94 ou 0x96).
+ * @param filterId Filtro selecionado em FILTER_INDEX para a alternancia ao vivo via B1.
+ * @param isWithFilter Estado inicial do filtro (0 = bypass; diferente de 0 = filtro ativo).
+ * @retval None
+ */
 static void startStreamingAudio(uint16_t codecAddr, AudioFilterId filterId, uint8_t isWithFilter) {
 	if (codecAddr == 0U) {
 		userErrorHandler(2);
@@ -217,7 +237,10 @@ static void startStreamingAudio(uint16_t codecAddr, AudioFilterId filterId, uint
 	streamFirstHalfPending = 0U;
 	streamSecondHalfPending = 0U;
 
-	/* Pre-fill both halves before starting circular DMA transfer */
+	/*
+	 * TRICKY: preenche as duas metades de 1200 meias-palavras (12,5 ms cada) ANTES de ligar
+	 * o DMA circular e executa barreira de memoria antes da transmissao I2S.
+	 */
 	renderStreamHalf(&audioBuffer[0], AUDIO_STREAM_HALF_LEN);
 	renderStreamHalf(&audioBuffer[AUDIO_STREAM_HALF_LEN], AUDIO_STREAM_HALF_LEN);
 
@@ -315,7 +338,11 @@ int main(void) {
 
 		/* USER CODE BEGIN 3 */
 		if (streamFirstHalfPending != 0U) {
-			/* Clear pending flag before rendering so a concurrent DMA IRQ cannot be lost */
+			/*
+			 * TRICKY: limpa a flag ANTES de sintetizar o bloco e executa __DSB() ao terminar.
+			 * Se uma nova IRQ chegar durante a renderizacao, o proximo ciclo nao sera perdido e o DMA
+			 * sempre enxergara os dados recem-gravados na SRAM.
+			 */
 			streamFirstHalfPending = 0U;
 			renderStreamHalf(&audioBuffer[0], AUDIO_STREAM_HALF_LEN);
 			__DSB();
@@ -336,6 +363,7 @@ int main(void) {
 			stable_btn_state = raw_btn_state;
 			if (stable_btn_state == GPIO_PIN_SET) {
 				isFilterEnabled = !isFilterEnabled;
+				/* Em streaming nao paramos DMA nem codec: renderStreamHalf aplica crossfade no proximo bloco */
 				if (isStreamingTrack == 0U) {
 					playAudio(codec_addr, activeFilterId, isFilterEnabled, pDigitalAudioData, audioSize, isStereo);
 				}
@@ -597,13 +625,31 @@ void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	}
 }
 
+/**
+ * @brief Callback DMA de meia transferencia I2S; libera a primeira metade de audioBuffer para o proximo bloco.
+ * @param hi2s Ponteiro para o handle da interface I2S que gerou a interrupcao.
+ * @retval None
+ */
 void HAL_I2S_TxHalfCpltCallback(I2S_HandleTypeDef *hi2s) {
+	/*
+	 * TRICKY: quando HalfCplt dispara, o DMA acabou de transmitir a 1a metade [0..1199] e passou
+	 * a ler a 2a metade [1200..2399], deixando a 1a metade livre para a CPU sobrescrever com seguranca.
+	 */
 	if ((hi2s->Instance == SPI3) && (isStreamingTrack != 0U)) {
 		streamFirstHalfPending = 1U;
 	}
 }
 
+/**
+ * @brief Callback DMA de transferencia completa I2S; libera a segunda metade de audioBuffer para o proximo bloco.
+ * @param hi2s Ponteiro para o handle da interface I2S que gerou a interrupcao.
+ * @retval None
+ */
 void HAL_I2S_TxCpltCallback(I2S_HandleTypeDef *hi2s) {
+	/*
+	 * TRICKY: quando TxCplt dispara, o DMA acabou de transmitir a 2a metade [1200..2399] e deu a volta
+	 * circular para a 1a metade [0..1199], deixando a 2a metade livre para a CPU sobrescrever.
+	 */
 	if ((hi2s->Instance == SPI3) && (isStreamingTrack != 0U)) {
 		streamSecondHalfPending = 1U;
 	}

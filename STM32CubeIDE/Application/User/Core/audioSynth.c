@@ -45,9 +45,13 @@ enum {
 	PERC_SNARE = 2U
 };
 
-/* Precomputed 32-bit NCO phase increments: round(f * 2^32 / 48000 Hz) avoids runtime libm dependency */
+/*
+ * TRICKY: incrementos pre-calculados de fase para NCO (oscilador controlado numericamente) de 32 bits:
+ * inc = round(f * 2^32 / 48000 Hz). Somar em uint32_t usa o estouro natural de 32 bits como ciclo 0..2pi,
+ * evitando chamadas em runtime a sin() ou dependencia da libm na STM32CubeIDE.
+ */
 static const uint32_t NOTE_PHASE_INC[NOTE_COUNT] = {
-	0U,         /* REST */
+	0U,         /* Pausa (silencio) */
 	4645104U,   /* G#1  51.913 Hz */
 	4921317U,   /* A1   55.000 Hz */
 	5523991U,   /* B1   61.735 Hz */
@@ -90,9 +94,13 @@ typedef struct {
 	uint8_t perc;
 } ChiptuneStep;
 
-/* Public-domain arrangement (Mozart K. 331): bass kept < 100 Hz while lead/arp/noise populate 207-1319+ Hz */
+/*
+ * Arranjo em dominio publico (Mozart, Rondo Alla Turca, K. 331): todas as notas do baixo
+ * ficam estritamente abaixo de 100 Hz (51,9-98,0 Hz) enquanto melodia, arpejo e percussao
+ * ocupam 207-1319+ Hz, tornando imediatamente audivel a acao de LPF 100 Hz, HPF 1 kHz e BPF.
+ */
 static const ChiptuneStep CHIPTUNE_SCORE[CHIPTUNE_SCORE_STEPS] = {
-	/* Phrase 1 (steps 0..31) */
+	/* Frase 1 (passos 0..31) */
 	{NOTE_E2,  NOTE_B4,   NOTE_E4,   PERC_NONE},
 	{NOTE_E2,  NOTE_A4,   NOTE_REST, PERC_HH},
 	{NOTE_A1,  NOTE_GS4,  NOTE_C4,   PERC_SNARE},
@@ -126,7 +134,7 @@ static const ChiptuneStep CHIPTUNE_SCORE[CHIPTUNE_SCORE_STEPS] = {
 	{NOTE_C2,  NOTE_A5,   NOTE_E4,   PERC_SNARE},
 	{NOTE_C2,  NOTE_C6,   NOTE_A4,   PERC_HH},
 
-	/* Phrase 2 (steps 32..63) */
+	/* Frase 2 (passos 32..63) */
 	{NOTE_E2,  NOTE_B5,   NOTE_G4,   PERC_NONE},
 	{NOTE_E2,  NOTE_A5,   NOTE_E4,   PERC_HH},
 	{NOTE_G2,  NOTE_G5,   NOTE_B3,   PERC_SNARE},
@@ -160,7 +168,7 @@ static const ChiptuneStep CHIPTUNE_SCORE[CHIPTUNE_SCORE_STEPS] = {
 	{NOTE_E2,  NOTE_REST, NOTE_A4,   PERC_SNARE},
 	{NOTE_E2,  NOTE_REST, NOTE_E4,   PERC_HH},
 
-	/* Phrase 3 (steps 64..95) */
+	/* Frase 3 (passos 64..95) */
 	{NOTE_C2,  NOTE_C5,   NOTE_E4,   PERC_NONE},
 	{NOTE_C2,  NOTE_D5,   NOTE_G4,   PERC_HH},
 	{NOTE_G2,  NOTE_E5,   NOTE_C5,   PERC_SNARE},
@@ -194,7 +202,7 @@ static const ChiptuneStep CHIPTUNE_SCORE[CHIPTUNE_SCORE_STEPS] = {
 	{NOTE_G2,  NOTE_A4,   NOTE_G4,   PERC_SNARE},
 	{NOTE_G2,  NOTE_B4,   NOTE_D4,   PERC_HH},
 
-	/* Phrase 4 (steps 96..127) */
+	/* Frase 4 (passos 96..127) */
 	{NOTE_C2,  NOTE_C6,   NOTE_E4,   PERC_NONE},
 	{NOTE_C2,  NOTE_B5,   NOTE_G4,   PERC_HH},
 	{NOTE_G2,  NOTE_A5,   NOTE_C5,   PERC_SNARE},
@@ -229,7 +237,13 @@ static const ChiptuneStep CHIPTUNE_SCORE[CHIPTUNE_SCORE_STEPS] = {
 	{NOTE_E2,  NOTE_REST, NOTE_E4,   PERC_HH}
 };
 
+/**
+ * @brief Arredonda e satura uma amostra sintetizada para PCM assinado de 16 bits sem depender da libm.
+ * @param sample Valor da amostra mixada em ponto flutuante.
+ * @retval Amostra PCM de 16 bits codificada em complemento de dois no intervalo [-32768, 32767].
+ */
 static uint16_t synthFloatToSignedPcm16(float sample) {
+	/* TRICKY: !(sample == sample) detecta NaN IEEE-754 sem incluir a libm */
 	if (!(sample == sample)) {
 		return 0U;
 	}
@@ -243,12 +257,22 @@ static uint16_t synthFloatToSignedPcm16(float sample) {
 	return (uint16_t)(int16_t)rounded;
 }
 
+/**
+ * @brief Avanca o registrador pseudoaleatorio LFSR Galois de 15 bits em um passo de ruido.
+ * @param lfsr Estado atual do registrador LFSR (deve ser nao nulo; semente 0 trava em zero).
+ * @retval Novo estado de 15 bits do LFSR apos aplicar o polinomio de realimentacao.
+ */
 static uint16_t advanceLfsr(uint16_t lfsr) {
 	uint16_t bit = lfsr & 1U;
-	/* 15-bit Galois LFSR (x^15 + x^14 + 1 -> mask 0x6000) for white-like chiptune noise */
+	/* TRICKY: LFSR Galois de 15 bits (x^15 + x^14 + 1 -> mascara 0x6000) gera ciclo maximo de 32767 estados */
 	return (uint16_t)((lfsr >> 1U) ^ (bit ? 0x6000U : 0U));
 }
 
+/**
+ * @brief Reinicia fases, ruido LFSR e ponteiro da partitura para o inicio do loop de 16 segundos.
+ * @param state Ponteiro para o estado continuo do sintetizador.
+ * @retval None
+ */
 void chiptuneSynthReset(ChiptuneSynthState *state) {
 	if (state == NULL) {
 		return;
@@ -261,6 +285,13 @@ void chiptuneSynthReset(ChiptuneSynthState *state) {
 	state->sampleInStep = 0U;
 }
 
+/**
+ * @brief Sintetiza em tempo real um bloco estereo L/R intercalado com 4 vozes chiptune 8-bit.
+ * @param state Ponteiro para o estado continuo mantido entre chamadas de preenchimento do DMA.
+ * @param outStereo Ponteiro para o buffer estereo de destino na SRAM.
+ * @param lengthHalfwords Quantidade de meias-palavras (uint16_t) a preencher no bloco.
+ * @retval None
+ */
 void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uint16_t lengthHalfwords) {
 	uint32_t usableHalfwords;
 	uint16_t stepIdx;
@@ -272,6 +303,7 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 
 	stepIdx = (state->stepIndex < CHIPTUNE_SCORE_STEPS) ? state->stepIndex : 0U;
 	k = (state->sampleInStep < CHIPTUNE_STEP_SAMPLES) ? state->sampleInStep : 0U;
+	/* TRICKY: o LFSR nunca pode assumir valor 0 ou fica preso em silencio permanente */
 	if (state->lfsr == 0U) {
 		state->lfsr = 0x7FFFU;
 	}
@@ -294,6 +326,7 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 		float mix;
 		uint16_t sample;
 
+		/* Envelope do baixo: ataque suave de 128 amostras (~2,7 ms) e release nos ultimos 800 quadros contra cliques */
 		if (incBass == 0U) {
 			e1 = 0.0f;
 		} else if (k < 128U) {
@@ -304,6 +337,7 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 			e1 = 1.0f;
 		}
 
+		/* Envelope da melodia: ataque rapido (1,3 ms) com decaimento ate sustentacao de 0,35 */
 		if (incLead == 0U) {
 			e2 = 0.0f;
 		} else if (k < 64U) {
@@ -315,6 +349,7 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 			}
 		}
 
+		/* Envelope do arpejo: staccato curto que zera em 4048 amostras (~84 ms) */
 		if (incArp == 0U) {
 			e3 = 0.0f;
 		} else if (k < 48U) {
@@ -325,6 +360,10 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 			e3 = 0.0f;
 		}
 
+		/*
+		 * TRICKY: divisores de clock distintos no mesmo LFSR moldam o timbre da percussao:
+		 * k % 6 (~8 kHz) concentra energia media para a caixa (snare); k % 2 (~24 kHz) espalha agudos para o chimbal (hi-hat).
+		 */
 		if ((step->perc == PERC_SNARE) && (k < 2400U)) {
 			e4 = (float)(2400U - k) * (1.0f / 2400.0f);
 			if ((k % 6U) == 0U) {
@@ -344,15 +383,21 @@ void chiptuneSynthFillStereo(ChiptuneSynthState *state, uint16_t *outStereo, uin
 		state->arpPhase += incArp;
 
 		{
+			/*
+			 * TRICKY: onda triangular extraida dos 16 bits superiores da fase:
+			 * sobe linearmente de -1 a +1 na primeira metade (0..32767) e desce de +1 a -1 na segunda (32768..65535),
+			 * mantendo media DC exatamente zero sem tabela de seno em Flash.
+			 */
 			uint32_t t16 = state->bassPhase >> 16U;
 			w1 = (t16 < 32768U) ? (-1.0f + (float)t16 * (2.0f / 32768.0f))
 			                    : (3.0f - (float)t16 * (2.0f / 32768.0f));
 		}
-		/* Zero-DC 25% pulse (+1.35 / -0.45 -> DC mean = 0.25*1.35 + 0.75*(-0.45) = 0) */
+		/* TRICKY: pulso de 25% compensado (+1,35 / -0,45 -> media = 0,25*1,35 + 0,75*(-0,45) = 0) evita nivel DC na onda */
 		w2 = (state->leadPhase < 0x40000000U) ? 1.35f : -0.45f;
 		w3 = (state->arpPhase < 0x80000000U) ? 1.0f : -1.0f;
 		w4 = (state->lfsr & 1U) ? 1.0f : -1.0f;
 
+		/* Ganho 26000 garante margem (headroom) abaixo de 32767 mesmo quando os picos das 4 vozes coincidem */
 		mix = (0.38f * w1 * e1 + 0.30f * w2 * e2 + 0.14f * w3 * e3 + 0.14f * w4 * e4) * 26000.0f;
 		sample = synthFloatToSignedPcm16(mix);
 

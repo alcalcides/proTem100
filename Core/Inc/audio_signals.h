@@ -19,6 +19,7 @@
 #define AUDIO_100HZ_MONO_LEN 480U
 #define AUDIO_12000HZ_MONO_LEN 4U
 #define AUDIO_MAX_STEREO_LEN AUDIO_40HZ_LEN
+/* Buffer ping-pong de 2400 meias-palavras (1200 por metade = 600 quadros estereo = 12,5 ms a 48 kHz) */
 #define AUDIO_STREAM_BUFFER_LEN AUDIO_MAX_STEREO_LEN
 #define AUDIO_STREAM_HALF_LEN (AUDIO_STREAM_BUFFER_LEN / 2U)
 
@@ -38,6 +39,7 @@ extern const uint16_t audio_tone_12000hz_flash[AUDIO_12000HZ_LEN];
 extern const uint16_t audio_tone_100hz_mono_flash[AUDIO_100HZ_MONO_LEN];
 extern const uint16_t audio_tone_12000hz_mono_flash[AUDIO_12000HZ_MONO_LEN];
 
+/* Faixas 0..14 reproduzem loop PCM estatico da Flash; faixa 15 executa sintese em streaming DMA ping-pong */
 typedef enum {
 	AUDIO_TRACK_PCM_LOOP = 0U,
 	AUDIO_TRACK_SYNTH_CHIPTUNE = 1U

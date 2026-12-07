@@ -285,7 +285,7 @@ static void testHighPass1000HzResponse(void) {
 		}
 	}
 
-	/* Verify -3.01 dB exact cutoff at 1000 Hz (48 frames = 1 period at 48 kHz) */
+	/* Confere corte exato de -3,01 dB em 1000 Hz (48 quadros = 1 periodo completo a 48 kHz) */
 	generateStereoSine(tone1000In, 48U, 1000.0);
 	applyAudioFilterStereo(AUDIO_FILTER_HPF_1000HZ, tone1000In, tone1000Out, 96U);
 	double sumIn = 0.0;
@@ -380,7 +380,7 @@ static void testBandPass300To3400HzResponse(void) {
 		}
 	}
 
-	/* 240 frames holds 17 exact cycles of 3400 Hz at 48 kHz */
+	/* 240 quadros formam exatamente 17 ciclos completos de 3400 Hz a 48 kHz */
 	generateStereoSine(tone3400In, 240U, 3400.0);
 	applyAudioFilterStereo(AUDIO_FILTER_BPF_300_3400HZ, tone3400In, tone3400Out, 480U);
 	double sumIn = 0.0;
@@ -672,7 +672,7 @@ static void testChiptuneSynthAndLiveFilterStreaming(void) {
 	assert((bpfMid > 85.0) && (bpfSub < 5.0));
 	assert((bypassMax < 32767) && (lpfMax < 32767) && (hpfMax < 32767) && (bpfMax < 32767));
 
-	/* Verify live bypass <-> filter crossfade and exact in-place parity */
+	/* Valida crossfade ao vivo bypass <-> filtro e paridade bit a bit no modo in-place */
 	AudioFilterStreamState fsOut;
 	AudioFilterStreamState fsInPlace;
 	uint16_t outChunk[AUDIO_STREAM_HALF_LEN];
@@ -692,7 +692,7 @@ static void testChiptuneSynthAndLiveFilterStreaming(void) {
 		assert(memcmp(inPlaceChunk, outChunk, sizeof(outChunk)) == 0);
 	}
 
-	/* 64-frame step checks exact intermediate wetMix = 64/256 = 0.25 */
+	/* Passo de 64 quadros confirma wetMix intermediario exato = 64/256 = 0,25 */
 	chiptuneSynthFillStereo(&synth, rawChunk, 128U);
 	memcpy(inPlaceChunk, rawChunk, 128U * sizeof(uint16_t));
 	audioFilterStreamProcessStereo(&fsOut, rawChunk, outChunk, 128U, 1U);
@@ -700,7 +700,7 @@ static void testChiptuneSynthAndLiveFilterStreaming(void) {
 	assert(fabsf(fsOut.wetMix - 0.25f) < 1e-5f);
 	assert(memcmp(inPlaceChunk, outChunk, 128U * sizeof(uint16_t)) == 0);
 
-	/* Finish ramp on a 600-frame chunk -> reaches exact 1.0 */
+	/* Bloco de 600 quadros completa a rampa ate atingir exatamente 1,0 */
 	chiptuneSynthFillStereo(&synth, rawChunk, AUDIO_STREAM_HALF_LEN);
 	memcpy(inPlaceChunk, rawChunk, sizeof(rawChunk));
 	audioFilterStreamProcessStereo(&fsOut, rawChunk, outChunk, AUDIO_STREAM_HALF_LEN, 1U);
@@ -708,7 +708,7 @@ static void testChiptuneSynthAndLiveFilterStreaming(void) {
 	assert(fsOut.wetMix == 1.0f);
 	assert(memcmp(inPlaceChunk, outChunk, sizeof(outChunk)) == 0);
 
-	/* Toggle back off -> converges back to 0.0 */
+	/* Ao desligar o filtro, wetMix retorna para 0,0 e restaura bypass exato */
 	chiptuneSynthFillStereo(&synth, rawChunk, AUDIO_STREAM_HALF_LEN);
 	memcpy(inPlaceChunk, rawChunk, sizeof(rawChunk));
 	audioFilterStreamProcessStereo(&fsOut, rawChunk, outChunk, AUDIO_STREAM_HALF_LEN, 0U);
