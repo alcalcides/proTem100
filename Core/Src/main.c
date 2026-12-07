@@ -79,9 +79,9 @@ static void copyAudioToRam(const uint16_t *in, uint16_t *out, uint16_t length) {
 
 static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
 	if (isWithFilter && isStereo) {
-		applyFilterLowPass400HzStereo(audioData, audioBuffer, length);
+		applyFilterButterworthLowPass100HzStereo(audioData, audioBuffer, length);
 	} else if (isWithFilter && !isStereo) {
-		applyFilterLowPass400HzMono(audioData, audioBuffer, length);
+		applyFilterButterworthLowPass100HzMono(audioData, audioBuffer, length);
 	} else {
 		copyAudioToRam(audioData, audioBuffer, length);
 	}

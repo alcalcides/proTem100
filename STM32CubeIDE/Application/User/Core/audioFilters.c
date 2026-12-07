@@ -1,40 +1,90 @@
-/*
- * audioFilters.c
- *
- *  Created on: 30 de nov. de 2026
- *      Author: isabe
- */
-
 #include "audioFilters.h"
+#include <stddef.h>
 
-void applyFilterLowPass400HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t length) {
-	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
-	const float alpha = 0.0255106f;
-	float yL = 0.0f;
-	float yR = 0.0f;
+#define BUTTERWORTH_B0 4.24433681e-5f
+#define BUTTERWORTH_B1 8.48867363e-5f
+#define BUTTERWORTH_B2 4.24433681e-5f
+#define BUTTERWORTH_A1 (-1.98148851f)
+#define BUTTERWORTH_A2 0.98165828f
+#define FILTER_SETTLE_FRAMES 2400U
 
-	for (uint16_t i = 0; i + 1 < length; i += 2) {
-		float xL = (float) (int16_t) inStereo[i];
-		float xR = (float) (int16_t) inStereo[i + 1];
+typedef struct {
+	float z1;
+	float z2;
+} BiquadState;
 
-		yL = yL + alpha * (xL - yL);
-		yR = yR + alpha * (xR - yR);
+static float processBiquadSample(BiquadState *state, float x) {
+	float y = BUTTERWORTH_B0 * x + state->z1;
+	state->z1 = BUTTERWORTH_B1 * x - BUTTERWORTH_A1 * y + state->z2;
+	state->z2 = BUTTERWORTH_B2 * x - BUTTERWORTH_A2 * y;
+	return y;
+}
 
-		outStereo[i] = (uint16_t) (int16_t) yL;
-		outStereo[i + 1] = (uint16_t) (int16_t) yR;
+static uint16_t floatToSignedPcm16(float sample) {
+	float rounded = (sample >= 0.0f) ? (sample + 0.5f) : (sample - 0.5f);
+	if (rounded > 32767.0f) {
+		return (uint16_t)(int16_t)32767;
+	}
+	if (rounded < -32768.0f) {
+		return (uint16_t)(int16_t)-32768;
+	}
+	return (uint16_t)(int16_t)rounded;
+}
+
+void applyFilterButterworthLowPass100HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t lengthHalfwords) {
+	BiquadState stateL = {0.0f, 0.0f};
+	BiquadState stateR = {0.0f, 0.0f};
+	uint16_t frames;
+	uint16_t usableHalfwords;
+	uint16_t warmupCycles;
+
+	if ((inStereo == NULL) || (outStereo == NULL) || (lengthHalfwords < 2U)) {
+		return;
+	}
+
+	frames = (uint16_t)(lengthHalfwords / 2U);
+	usableHalfwords = (uint16_t)(frames * 2U);
+	warmupCycles = (uint16_t)((FILTER_SETTLE_FRAMES + frames - 1U) / frames);
+
+	for (uint16_t cycle = 0U; cycle < warmupCycles; cycle++) {
+		for (uint16_t i = 0U; i < usableHalfwords; i += 2U) {
+			float xL = (float)(int16_t)inStereo[i];
+			float xR = (float)(int16_t)inStereo[i + 1U];
+			(void)processBiquadSample(&stateL, xL);
+			(void)processBiquadSample(&stateR, xR);
+		}
+	}
+
+	for (uint16_t i = 0U; i < usableHalfwords; i += 2U) {
+		float xL = (float)(int16_t)inStereo[i];
+		float xR = (float)(int16_t)inStereo[i + 1U];
+		float yL = processBiquadSample(&stateL, xL);
+		float yR = processBiquadSample(&stateR, xR);
+		outStereo[i] = floatToSignedPcm16(yL);
+		outStereo[i + 1U] = floatToSignedPcm16(yR);
 	}
 }
 
-void applyFilterLowPass400HzMono(const uint16_t *inMono, uint16_t *outMono, uint16_t length) {
-	/* fs = 96000 Hz, fc = 400 Hz -> alpha = (2*pi*fc) / (fs + 2*pi*fc) */
-	const float alpha = 0.0255106f;
-	float y = 0.0f;
+void applyFilterButterworthLowPass100HzMono(const uint16_t *inMono, uint16_t *outMono, uint16_t length) {
+	BiquadState state = {0.0f, 0.0f};
+	uint16_t warmupCycles;
 
-	for (uint16_t i = 0; i < length; i++) {
-		float x = (float) (int16_t) inMono[i];
+	if ((inMono == NULL) || (outMono == NULL) || (length == 0U)) {
+		return;
+	}
 
-		y = y + alpha * (x - y);
+	warmupCycles = (uint16_t)((FILTER_SETTLE_FRAMES + length - 1U) / length);
 
-		outMono[i] = (uint16_t) (int16_t) y;
+	for (uint16_t cycle = 0U; cycle < warmupCycles; cycle++) {
+		for (uint16_t i = 0U; i < length; i++) {
+			float x = (float)(int16_t)inMono[i];
+			(void)processBiquadSample(&state, x);
+		}
+	}
+
+	for (uint16_t i = 0U; i < length; i++) {
+		float x = (float)(int16_t)inMono[i];
+		float y = processBiquadSample(&state, x);
+		outMono[i] = floatToSignedPcm16(y);
 	}
 }
