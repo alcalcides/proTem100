@@ -13,6 +13,12 @@ typedef struct {
 	float z2;
 } BiquadState;
 
+/**
+ * @brief Processa uma amostra pela secao biquad Butterworth de 2a ordem (fc = 100 Hz, fs = 48 kHz) em Forma Direta II Transposta.
+ * @param state Ponteiro para o estado interno (atrasos z1 e z2) do canal em processamento.
+ * @param x Amostra de entrada em ponto flutuante.
+ * @retval Amostra filtrada em ponto flutuante.
+ */
 static float processBiquadSample(BiquadState *state, float x) {
 	float y = BUTTERWORTH_B0 * x + state->z1;
 	state->z1 = BUTTERWORTH_B1 * x - BUTTERWORTH_A1 * y + state->z2;
@@ -20,6 +26,11 @@ static float processBiquadSample(BiquadState *state, float x) {
 	return y;
 }
 
+/**
+ * @brief Arredonda e satura uma amostra em ponto flutuante para PCM assinado de 16 bits.
+ * @param sample Valor da amostra em ponto flutuante.
+ * @retval Amostra convertida para uint16_t (complemento de dois no intervalo [-32768, 32767]).
+ */
 static uint16_t floatToSignedPcm16(float sample) {
 	float rounded = (sample >= 0.0f) ? (sample + 0.5f) : (sample - 0.5f);
 	if (rounded > 32767.0f) {
@@ -31,6 +42,13 @@ static uint16_t floatToSignedPcm16(float sample) {
 	return (uint16_t)(int16_t)rounded;
 }
 
+/**
+ * @brief Aplica o filtro passa-baixas Butterworth de 2a ordem (100 Hz @ 48 kHz) sobre um ciclo estereo L/R intercalado.
+ * @param inStereo Ponteiro para o vetor de entrada estereo na Flash.
+ * @param outStereo Ponteiro para o buffer de saida estereo na SRAM.
+ * @param lengthHalfwords Quantidade total de meias-palavras (uint16_t) do ciclo estereo.
+ * @retval None
+ */
 void applyFilterButterworthLowPass100HzStereo(const uint16_t *inStereo, uint16_t *outStereo, uint16_t lengthHalfwords) {
 	BiquadState stateL = {0.0f, 0.0f};
 	BiquadState stateR = {0.0f, 0.0f};
@@ -65,6 +83,13 @@ void applyFilterButterworthLowPass100HzStereo(const uint16_t *inStereo, uint16_t
 	}
 }
 
+/**
+ * @brief Aplica o filtro passa-baixas Butterworth de 2a ordem (100 Hz @ 48 kHz) sobre um ciclo mono com aquecimento previo.
+ * @param inMono Ponteiro para o vetor de entrada mono na Flash.
+ * @param outMono Ponteiro para o buffer de saida mono na SRAM.
+ * @param length Quantidade de amostras do ciclo mono.
+ * @retval None
+ */
 void applyFilterButterworthLowPass100HzMono(const uint16_t *inMono, uint16_t *outMono, uint16_t length) {
 	BiquadState state = {0.0f, 0.0f};
 	uint16_t warmupCycles;

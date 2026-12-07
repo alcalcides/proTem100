@@ -72,12 +72,25 @@ static void MX_TIM7_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/**
+ * @brief Copia amostras PCM de 16 bits da memoria Flash para a SRAM em modo bypass.
+ * @param in Ponteiro para o vetor de entrada na Flash.
+ * @param out Ponteiro para o buffer de destino na SRAM.
+ * @param length Quantidade de meias-palavras (uint16_t) a copiar.
+ * @retval None
+ */
 static void copyAudioToRam(const uint16_t *in, uint16_t *out, uint16_t length) {
 	for (uint16_t i = 0U; i < length; i++) {
 		out[i] = in[i];
 	}
 }
 
+/**
+ * @brief Expande in-place um vetor mono para quadros estereo L/R intercalados no padrao I2S Philips.
+ * @param buffer Ponteiro para o buffer contendo as amostras mono na primeira metade.
+ * @param monoLength Quantidade de amostras mono de entrada (a saida ocupa 2 * monoLength meias-palavras).
+ * @retval None
+ */
 static void expandMonoToStereoInPlace(uint16_t *buffer, uint16_t monoLength) {
 	for (uint16_t i = monoLength; i > 0U; i--) {
 		uint16_t sample = buffer[i - 1U];
@@ -87,10 +100,23 @@ static void expandMonoToStereoInPlace(uint16_t *buffer, uint16_t monoLength) {
 	}
 }
 
+/**
+ * @brief Sincroniza o LED vermelho (LD5) com o estado atual do filtro digital.
+ * @param enabled Estado do filtro: 0 para bypass (LED apagado) ou diferente de 0 para filtro ativo (LED aceso).
+ * @retval None
+ */
 static void syncFilterLed(uint8_t enabled) {
 	HAL_GPIO_WritePin(LD5_GPIO_Port, LD5_Pin, enabled ? GPIO_PIN_SET : GPIO_PIN_RESET);
 }
 
+/**
+ * @brief Prepara o buffer na SRAM (com filtro ou bypass) e inicia a transmissao I2S por DMA circular.
+ * @param isWithFilter Seleciona o processamento: diferente de 0 aplica o Butterworth de 100 Hz; 0 copia sem filtro.
+ * @param audioData Ponteiro para o vetor PCM constante na Flash.
+ * @param length Quantidade de meias-palavras (uint16_t) da faixa de entrada.
+ * @param isStereo Indica o formato da faixa de entrada: 1 para estereo L/R ou 0 para mono (expandido para L/R).
+ * @retval None
+ */
 static void playAudio(uint8_t isWithFilter, const uint16_t *audioData, uint16_t length, uint8_t isStereo) {
 	uint16_t dmaLength;
 
@@ -453,6 +479,11 @@ static void MX_GPIO_Init(void) {
 }
 
 /* USER CODE BEGIN 4 */
+/**
+ * @brief Callback de estouro de timer; alterna o LED azul (LD6) a cada 0,5 s no TIM7 como indicador de atividade.
+ * @param htim Ponteiro para o handle do timer que gerou a interrupcao.
+ * @retval None
+ */
 void HAL_TIM_PeriodElapsedCallback(TIM_HandleTypeDef *htim) {
 	if (htim->Instance == TIM7) {
 		HAL_GPIO_TogglePin(LD6_GPIO_Port, LD6_Pin);
