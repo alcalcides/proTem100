@@ -19,6 +19,8 @@
 #define AUDIO_100HZ_MONO_LEN 480U
 #define AUDIO_12000HZ_MONO_LEN 4U
 #define AUDIO_MAX_STEREO_LEN AUDIO_40HZ_LEN
+#define AUDIO_STREAM_BUFFER_LEN AUDIO_MAX_STEREO_LEN
+#define AUDIO_STREAM_HALF_LEN (AUDIO_STREAM_BUFFER_LEN / 2U)
 
 extern const uint16_t audio_tone_40hz_flash[AUDIO_40HZ_LEN];
 extern const uint16_t audio_tone_50hz_flash[AUDIO_50HZ_LEN];
@@ -36,11 +38,17 @@ extern const uint16_t audio_tone_12000hz_flash[AUDIO_12000HZ_LEN];
 extern const uint16_t audio_tone_100hz_mono_flash[AUDIO_100HZ_MONO_LEN];
 extern const uint16_t audio_tone_12000hz_mono_flash[AUDIO_12000HZ_MONO_LEN];
 
+typedef enum {
+	AUDIO_TRACK_PCM_LOOP = 0U,
+	AUDIO_TRACK_SYNTH_CHIPTUNE = 1U
+} AudioTrackType;
+
 typedef struct {
 	const char *id;
 	const uint16_t *data;
 	uint16_t length;
 	uint8_t isStereo;
+	AudioTrackType type;
 } audioTrack_t;
 
 extern const audioTrack_t playList[];
