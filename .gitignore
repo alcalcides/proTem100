@@ -8,6 +8,9 @@ STM32CubeIDE/Debug/
 STM32CubeIDE/Release/
 build/
 out/
+tests/bin/
+.pytest_cache/
+__pycache__/
 
 # Temporary backup
 STM32CubeIDE_bkp/
