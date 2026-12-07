@@ -13,7 +13,7 @@ all: c-tests py-tests
 $(BIN_DIR):
 	mkdir -p $(BIN_DIR)
 
-$(DSP_BIN): test_audio_dsp.c ../STM32CubeIDE/Application/User/Core/audioFilters.c ../STM32CubeIDE/Application/User/Core/audio_signals.c | $(BIN_DIR)
+$(DSP_BIN): test_audio_dsp.c ../STM32CubeIDE/Application/User/Core/audioFilters.c ../STM32CubeIDE/Application/User/Core/audio_signals.c ../STM32CubeIDE/Application/User/Core/audioSynth.c | $(BIN_DIR)
 	$(CC) $(CFLAGS) -I../Core/Inc $^ -lm -o $@
 
 $(CODEC_BIN): test_cs43l22.c ../STM32CubeIDE/Application/User/Core/CS43L22.c | $(BIN_DIR)
